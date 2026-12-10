@@ -154,7 +154,7 @@ test('a short game nobody won is dropped and not taken again', async () => {
     const put = (id, body) => fetch(`${s.base}/api/demos/${id}/analysis`, { method: 'PUT', body: JSON.stringify(body) });
     const summary = (o) => ({ ...goodAnalysis, summary: { winners: [], finished: false, turns: 2, duration: 120000, ...o } });
     const short = (await (await up('short')).json()).demo, long = (await (await up('long')).json()).demo, won = (await (await up('won')).json()).demo;
-    await fetch(`${s.base}/api/demos/${short.id}/shots?tick=5`, { method: 'POST', body: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]) });
+    await fetch(`${s.base}/api/demos/${short.id}/shots?tick=5`, { method: 'POST', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
     assert.deepEqual(await (await put(short.id, summary())).json(), { removed: true });
     assert.equal((await put(long.id, summary({ duration: 1500000 }))).status, 200);          // unfinished but long: kept
     assert.ok((await (await put(won.id, summary({ winners: [1], finished: true }))).json()).demo);   // short but won: kept
@@ -206,5 +206,29 @@ test('only the owner deletes a game, and it stays deleted', async () => {
     assert.deepEqual(await (await del('secret-token')).json(), { removed: true });
     assert.equal((await (await fetch(`${s.base}/api/demos`)).json()).length, 0);
     assert.deepEqual(await (await fetch(`${s.base}/api/demos?name=d.hwd`, { method: 'POST', body: demoBytes('del') })).json(), { created: false, rejected: true });
+  } finally { await s.close(); }
+});
+
+test('media is deleted by whoever made it, or by the owner', async () => {
+  const s = await start();
+  try {
+    const { demo } = await (await fetch(`${s.base}/api/demos?name=m.hwd`, { method: 'POST', body: demoBytes('mine') })).json();
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    const url = `${s.base}/api/demos/${demo.id}/shots`;
+    const key = (k) => ({ 'X-Media-Key': k });
+    const a = await (await fetch(`${url}?tick=5`, { method: 'POST', body: png, headers: key('aaaaaaaaaaaaaaaaaaaa') })).json();
+    const b = await (await fetch(`${url}?tick=6`, { method: 'POST', body: png, headers: key('bbbbbbbbbbbbbbbbbbbb') })).json();
+    const old = await (await fetch(`${url}?tick=7`, { method: 'POST', body: png })).json();
+    assert.equal(a.mine, true);
+    assert.deepEqual((await (await fetch(url, { headers: key('aaaaaaaaaaaaaaaaaaaa') })).json()).map((x) => !!x.mine), [true, false, false]);
+    assert.deepEqual((await (await fetch(url)).json()).map((x) => !!x.mine), [false, false, false]);
+    const del = (file, headers) => fetch(`${url}/${file}`, { method: 'DELETE', headers });
+    assert.equal((await del(b.file, key('aaaaaaaaaaaaaaaaaaaa'))).status, 403);       // someone else's
+    assert.equal((await del(old.file, key('aaaaaaaaaaaaaaaaaaaa'))).status, 403);     // nobody's
+    assert.equal((await del(a.file)).status, 403);
+    assert.equal((await del(a.file, key('aaaaaaaaaaaaaaaaaaaa'))).status, 200);
+    assert.equal((await del(old.file, { 'X-Admin-Token': 'secret-token' })).status, 200);
+    assert.deepEqual((await (await fetch(url)).json()).map((x) => x.file), [b.file]);
+    assert.equal((await fetch(`${url}/${b.file}`)).status, 200);
   } finally { await s.close(); }
 });

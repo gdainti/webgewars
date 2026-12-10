@@ -20,6 +20,7 @@
 //   GET  /api/media                  the screenshots and videos of all games, grouped by game: [{ demo, shots, videos }]
 //   GET  /api/seasons                the games table as seasons, standings and all-time numbers; null without a table
 //   DELETE /api/demos/:id            the owner only (header X-Admin-Token = ADMIN_TOKEN): removes the game for good
+//   DELETE /api/demos/:id/shots/:file, …/videos/:file   by the browser that made it (X-Media-Key) or the owner
 //   POST /api/events                 facts for the events chat (see events.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -110,6 +111,12 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   }
   for (const meta of [...demos.values()]) if (notWorthKeeping(meta)) await dropDemo(meta);
 
+  function isAdminRequest(req) {
+    if (!adminToken) return false;
+    const given = Buffer.from(String(req.headers['x-admin-token'] || '')), want = Buffer.from(adminToken);
+    return given.length === want.length && crypto.timingSafeEqual(given, want);
+  }
+
   const events = createEvents({ notify, demoName: (id) => demos.get(id)?.name ?? null });
   const limits = { upload: rateLimiter(400, 10 * 60_000), shots: rateLimiter(120, 10 * 60_000), videos: rateLimiter(20, 10 * 60_000), analysis: rateLimiter(400, 10 * 60_000), events: rateLimiter(120, 10 * 60_000) };
 
@@ -172,11 +179,20 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     const meta = demos.get(parts[2]);
     if (!meta) return json(res, 404, { error: 'no such demo' });
 
+    // A screenshot or video is deleted by the browser that made it, or by the site's owner.
+    async function deleteMedia(req, res, dir, name, pattern) {
+      const m = pattern.exec(name);
+      if (!m) return json(res, 404, { error: 'not found' });
+      const mine = ownerTag(req);
+      if (!isAdminRequest(req) && !(mine && m.groups.owner === mine)) return json(res, 403, { error: 'only whoever made it can delete it' });
+      try { await fsp.unlink(path.join(dir, name)); } catch { return json(res, 404, { error: 'not found' }); }
+      return json(res, 200, { removed: true });
+    }
+
     // The owner removes a game for good: the demo, its analysis and media go, and the file is not taken again.
     if (parts.length === 3 && req.method === 'DELETE') {
       if (!adminToken) return json(res, 403, { error: 'deleting is not set up on this server (ADMIN_TOKEN)' });
-      const given = Buffer.from(String(req.headers['x-admin-token'] || '')), want = Buffer.from(adminToken);
-      if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) return json(res, 403, { error: 'wrong admin token' });
+      if (!isAdminRequest(req)) return json(res, 403, { error: 'wrong admin token' });
       await dropDemo(meta, 'deleted by the owner');
       return json(res, 200, { removed: true });
     }
@@ -187,7 +203,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
 
     if (parts[3] === 'shots') {
       const dir = path.join(shotDir, meta.id);
-      if (parts.length === 4 && req.method === 'GET') return json(res, 200, await listMedia(dir, SHOT_NAME));
+      if (parts.length === 4 && req.method === 'GET') return json(res, 200, await listMedia(dir, SHOT_NAME, ownerTag(req)));
       if (parts.length === 4 && req.method === 'POST') {
         if (!limits.shots(ip)) return json(res, 429, { error: 'too many screenshots, try again later' });
         const png = await readBody(req, MAX_SHOT_BYTES);
@@ -196,10 +212,11 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         if (!Number.isInteger(tick) || tick < 0 || tick > 0x7fffffff) return json(res, 400, { error: 'bad tick' });
         await fsp.mkdir(dir, { recursive: true });
         if ((await listMedia(dir, SHOT_NAME)).length >= MAX_SHOTS_PER_DEMO) return json(res, 507, { error: 'this game has the most screenshots it can hold' });
-        const name = `${String(tick).padStart(10, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}.png`;
+        const name = `${String(tick).padStart(10, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}${ownerTag(req) ? `-u${ownerTag(req)}` : ''}.png`;
         await writeAtomic(path.join(dir, name), png);
-        return json(res, 201, { file: name, tick, addedAt: Date.now() });
+        return json(res, 201, { file: name, tick, addedAt: Date.now(), ...(ownerTag(req) ? { mine: true } : {}) });
       }
+      if (parts.length === 5 && req.method === 'DELETE') return deleteMedia(req, res, dir, parts[4], SHOT_NAME);
       if (parts.length === 5 && req.method === 'GET' && SHOT_NAME.test(parts[4])) {
         return sendFile(req, res, path.join(dir, parts[4]), { type: 'image/png', immutable: true });
       }
@@ -208,7 +225,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
 
     if (parts[3] === 'videos') {
       const dir = path.join(videoDir, meta.id);
-      if (parts.length === 4 && req.method === 'GET') return json(res, 200, await listMedia(dir, VIDEO_NAME));
+      if (parts.length === 4 && req.method === 'GET') return json(res, 200, await listMedia(dir, VIDEO_NAME, ownerTag(req)));
       if (parts.length === 4 && req.method === 'POST') {
         if (!limits.videos(ip)) { req.resume(); return json(res, 429, { error: 'too many videos, try again later' }); }
         const tick = intParam(url, 'tick'), seconds = intParam(url, 'seconds');
@@ -217,7 +234,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         }
         await fsp.mkdir(dir, { recursive: true });
         if ((await listMedia(dir, VIDEO_NAME)).length >= MAX_VIDEOS_PER_DEMO) { req.resume(); return json(res, 507, { error: 'this game has the most videos it can hold' }); }
-        const name = `${String(tick).padStart(10, '0')}-${String(seconds).padStart(5, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}.webm`;
+        const name = `${String(tick).padStart(10, '0')}-${String(seconds).padStart(5, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}${ownerTag(req) ? `-u${ownerTag(req)}` : ''}.webm`;
         const tmp = path.join(dir, `.${name}.part`);
         try {
           await receiveFile(req, tmp, MAX_VIDEO_BYTES, WEBM_MAGIC);
@@ -226,8 +243,9 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
           await fsp.rm(tmp, { force: true });
           throw e;
         }
-        return json(res, 201, { file: name, tick, seconds, addedAt: Date.now() });
+        return json(res, 201, { file: name, tick, seconds, addedAt: Date.now(), ...(ownerTag(req) ? { mine: true } : {}) });
       }
+      if (parts.length === 5 && req.method === 'DELETE') return deleteMedia(req, res, dir, parts[4], VIDEO_NAME);
       if (parts.length === 5 && (req.method === 'GET' || req.method === 'HEAD') && VIDEO_NAME.test(parts[4])) {
         return sendFile(req, res, path.join(dir, parts[4]), { type: 'video/webm', immutable: true, ranges: true });
       }
@@ -269,7 +287,8 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       const ids = new Set([...await fsp.readdir(shotDir).catch(() => []), ...await fsp.readdir(videoDir).catch(() => [])]);
       for (const id of ids) {
         if (!demos.has(id)) continue;
-        const shots = await listMedia(path.join(shotDir, id), SHOT_NAME), videos = await listMedia(path.join(videoDir, id), VIDEO_NAME);
+        const mine = ownerTag(req);
+        const shots = await listMedia(path.join(shotDir, id), SHOT_NAME, mine), videos = await listMedia(path.join(videoDir, id), VIDEO_NAME, mine);
         if (shots.length || videos.length) out.push({ demo: id, shots, videos });
       }
       return json(res, 200, out);
@@ -343,20 +362,29 @@ const intParam = (url, name) => { const v = url.searchParams.get(name); return v
 const isId = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
 
 // <tick, 10 digits>-<when and a random part>.png: the name carries what the list needs
-const SHOT_NAME = /^(\d{10})-([0-9a-z]{6,20})\.png$/;
-// <tick>-<length in seconds, 5 digits>-<when and a random part>.webm
-const VIDEO_NAME = /^(\d{10})-(\d{5})-([0-9a-z]{6,20})\.webm$/;
+// <tick>-<when and a random part>[-u<who made it>].png
+const SHOT_NAME = /^(?<tick>\d{10})-(?<when>[0-9a-z]{6,20})(?:-u(?<owner>[0-9a-f]{12}))?\.png$/;
+// <tick>-<length in seconds, 5 digits>-<when and a random part>[-u<who made it>].webm
+const VIDEO_NAME = /^(?<tick>\d{10})-(?<seconds>\d{5})-(?<when>[0-9a-z]{6,20})(?:-u(?<owner>[0-9a-f]{12}))?\.webm$/;
 const WEBM_MAGIC = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
-async function listMedia(dir, pattern) {
+// Who made a screenshot or video: the browser sends a secret of its own (header X-Media-Key) and a
+// hash of it goes into the file name. Showing the same secret later proves the file is theirs.
+function ownerTag(req) {
+  const key = String(req.headers['x-media-key'] || '');
+  return /^[0-9a-z]{16,64}$/.test(key) ? crypto.createHash('sha256').update(key).digest('hex').slice(0, 12) : '';
+}
+// `mine`: the tag of the asking browser; its own items are marked so the page can offer to delete them
+async function listMedia(dir, pattern, mine = '') {
   let names;
   try { names = await fsp.readdir(dir); } catch { return []; }
   const out = [];
   for (const file of names.sort()) {
     const m = pattern.exec(file);
     if (!m) continue;
-    const when = m[m.length - 1];
-    const item = { file, tick: Number(m[1]), addedAt: parseInt(when.slice(0, -6), 36) || 0 };
-    if (m.length === 4) item.seconds = Number(m[2]);
+    const g = m.groups;
+    const item = { file, tick: Number(g.tick), addedAt: parseInt(g.when.slice(0, -6), 36) || 0 };
+    if (g.seconds) item.seconds = Number(g.seconds);
+    if (mine && g.owner === mine) item.mine = true;
     out.push(item);
   }
   return out;

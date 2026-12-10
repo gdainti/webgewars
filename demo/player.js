@@ -507,6 +507,7 @@ function openShot(game, i, isVideo = false) {
   $('lightbox-info').textContent = `${game !== S.game ? dateFmt.format(new Date(game.date)) + ' · ' : ''}${fmt(item.tick)}${isVideo ? ` · ${fmt(item.seconds * 1000)} long` : ''}${item.addedAt ? ' · taken ' + dateFmt.format(new Date(item.addedAt)) : ''}`;
   const dl = $('lightbox-dl'); dl.href = url; dl.download = isVideo ? shotName(game, item).replace(/\.png$/, '.webm') : shotName(game, item);
   $('lightbox-go').textContent = game === S.game ? 'Go to this moment' : 'Open the game at this moment';
+  $('lightbox-del').hidden = !(item.mine || (isAdmin() && localStorage.getItem('admin-token')));
   el.lightbox.hidden = false;
 }
 function closeShot() {
@@ -522,6 +523,19 @@ el.shots.addEventListener('click', (e) => {
   if (game && game !== S.game) openGame(game).then(() => showTab('shots'));
 });
 $('lightbox-close').onclick = closeShot;
+// delete what is open: one's own screenshot or video, or any for the owner
+$('lightbox-del').onclick = async () => {
+  if (!shown) return;
+  const { game, item } = shown, isVideo = item.seconds != null;
+  if (!confirm(`Delete this ${isVideo ? 'video' : 'screenshot'} for everyone?`)) return;
+  const headers = isAdmin() && localStorage.getItem('admin-token') ? { 'X-Admin-Token': localStorage.getItem('admin-token') } : {};
+  try {
+    await api(`demos/${game.id}/${isVideo ? 'videos' : 'shots'}/${item.file}`, { method: 'DELETE', headers });
+    if (isVideo) game.videos = game.videos.filter((x) => x !== item); else game.shots = game.shots.filter((x) => x !== item);
+    closeShot(); renderShots();
+    setStatus(`${isVideo ? 'Video' : 'Screenshot'} deleted.`);
+  } catch (e) { setStatus(`Could not delete it: ${e.message}`, true); }
+};
 $('lightbox-go').onclick = () => {
   if (!shown) return;
   const { game, item } = shown;
@@ -658,7 +672,19 @@ const visitor = (() => {
   return v;
 })();
 
+// This browser's own secret: sent with media it makes and asks about, so the server can tell which
+// screenshots and videos are its own (and lets it delete those). Never shown to anyone else.
+const mediaKey = (() => {
+  let k = localStorage.getItem('hw-media-key');
+  if (!/^[0-9a-z]{16,64}$/.test(k || '')) {
+    k = [...crypto.getRandomValues(new Uint8Array(20))].map((b) => (b % 36).toString(36)).join('');
+    localStorage.setItem('hw-media-key', k);
+  }
+  return k;
+})();
+
 async function api(path, options) {
+  if (/(^media$|\/shots|\/videos)/.test(path)) options = { ...options, headers: { ...(options && options.headers), 'X-Media-Key': mediaKey } };
   const res = await fetch('api/' + path, options);
   let body = null;
   try { body = await res.json(); } catch (e) { /* no body */ }

@@ -143,6 +143,9 @@ moment (`&t=<seconds>`); `#seasons` opens the seasons view.
 Deleting: with `ADMIN_TOKEN` set on the server, a browser marked `localStorage.admin = 'true'` shows a ✕ on each game.
 The first delete asks for the token and keeps it in local storage; the server checks it on every delete. A deleted
 game goes with its analysis and media and is not accepted again.
+A screenshot or video can be deleted (the Delete button in its viewer) by the browser that made it: each browser
+keeps a secret of its own, a hash of which goes into the file name. The owner, with the admin token, can delete any.
+Media made before this has no maker and only the owner can delete it.
 
 Games table (optional): `STATS_SPREADSHEET_URL` in `.env` is the link of a Google spreadsheet readable by link, with
 the group's seasons and games (`server/sheet.mjs` describes the layout). The server reads it every 10 minutes and
