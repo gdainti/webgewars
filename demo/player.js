@@ -5,7 +5,7 @@
 //   HW_Advance(ms)  advance without drawing (used for seeking)
 // The engine cannot run backwards. Seeking back starts a fresh engine instance and fast-forwards it.
 import { parseDemo, hogById, playerLabels } from './hwd.js';
-import { buildTurns, computeStats } from './analysis.js';
+import { buildTurns, computeStats, gameFacts } from './analysis.js';
 import { ammoName } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
@@ -1025,6 +1025,40 @@ function topWeapons(map, n = 4) {
 const best = (rows, key) => { const m = Math.max(...rows.map((r) => r[key])); return m > 0 ? m : null; };
 const cell = (v, max) => `<td${max != null && v === max ? ' class="best"' : ''}>${v}</td>`;
 
+// Sentences about this game; a turn number is a link to that moment.
+function highlights(st) {
+  const f = gameFacts(st, S.turns, S.total);
+  const T = st.teams, out = [];
+  const at = (x) => `<a href="#" data-seek="${x.tick}">turn #${x.n}</a>`;
+  const team = (i) => (T[i] ? teamLabel(T[i]) : '<span class="dim">nobody</span>');
+  const winner = st.winners.length === 1 ? st.winners[0] : null;
+  if (f.firstBlood) out.push(`First blood: ${hogLabel(f.firstBlood.killer, true)} killed ${hogLabel(f.firstBlood.hog, true)} in ${at(f.firstBlood)}.`);
+  if (f.biggestTurn) out.push(`Biggest turn: ${hogLabel(f.biggestTurn.hog, true)} dealt ${f.biggestTurn.damage} damage in ${at(f.biggestTurn)}${f.biggestTurn.kills ? `, killing ${f.biggestTurn.kills}` : ''}.`);
+  if (f.multiKill && (!f.biggestTurn || f.multiKill.n !== f.biggestTurn.n)) out.push(`${hogLabel(f.multiKill.hog, true)} killed ${f.multiKill.kills} hogs in ${at(f.multiKill)}.`);
+  if (winner) {
+    const share = f.lead.share[winner.index];
+    if (f.topDamage >= 0 && f.topDamage !== winner.index) out.push(`${team(winner.index)} won, yet ${team(f.topDamage)} dealt the most damage (${T[f.topDamage].dealtEnemy} against ${winner.dealtEnemy}).`);
+    else if (f.topDamage === winner.index) out.push(`${team(winner.index)} won and dealt the most damage too (${winner.dealtEnemy}).`);
+    if (share < 0.25 && T.length > 1) out.push(`A win from behind: ${team(winner.index)} led in damage for only ${Math.round(share * 100)}% of the turns.`);
+    else if (share > 0.75) out.push(`${team(winner.index)} was ahead in damage for ${Math.round(share * 100)}% of the turns.`);
+  }
+  if (f.lead.changes > 1) out.push(`The lead in damage changed hands ${f.lead.changes} times.`);
+  const rated = T.filter((t) => t.turns >= 5).map((t) => ({ t, rate: t.hitTurns / t.turns })).sort((a, b) => b.rate - a.rate);
+  if (rated.length > 1) out.push(`Hit rate (turns that hurt an enemy): ${rated.map((x) => `${team(x.t.index)} ${Math.round(x.rate * 100)}%`).join(', ')}.`);
+  const slow = T.filter((t) => t.turns >= 5).map((t) => ({ t, s: t.thinkTicks / t.turns / 1000 })).sort((a, b) => b.s - a.s);
+  if (slow.length > 1) out.push(`Time per turn: ${slow.map((x) => `${team(x.t.index)} ${Math.round(x.s)} s`).join(', ')}.`);
+  const own = [...T].sort((a, b) => b.dealtTeam - a.dealtTeam)[0];
+  if (own && own.dealtTeam >= 30) out.push(`${team(own.index)} hurt their own hogs the most: ${own.dealtTeam} damage${own.teamKills ? `, ${own.teamKills} of them killed` : ''}.`);
+  const victim = [...T].sort((a, b) => b.taken - a.taken)[0];
+  if (victim && f.totalDamage > 0 && T.length > 2) out.push(`${team(victim.index)} took the most damage: ${victim.taken}, ${Math.round(victim.taken / f.totalDamage * 100)}% of all.`);
+  if (f.deaths.byNobody) out.push(`${f.deaths.byNobody} of ${f.deaths.total} deaths were nobody's doing (water, falls, mines).`);
+  if (f.revived) out.push(`${f.revived} ${f.revived === 1 ? 'hog was' : 'hogs were'} brought back to life.`);
+  if (f.quiet && f.quiet.turns >= 4) out.push(`Quietest stretch: ${f.quiet.turns} turns in a row without damage, from <a href="#" data-seek="${f.quiet.tick}">turn #${f.quiet.from}</a>.`);
+  if (f.suddenDeath) out.push(`Sudden Death began in ${at(f.suddenDeath)}; ${f.suddenDeath.deathsBefore} hogs had died before it, ${f.suddenDeath.deathsAfter} died after.`);
+  if (f.lastDeath && winner) out.push(`The last hog to fall was ${hogLabel(f.lastDeath.hog, true)} in ${at(f.lastDeath)}${f.lastDeath.killer >= 0 ? `, by ${hogLabel(f.lastDeath.killer)}` : ''}.`);
+  return out;
+}
+
 // What the group's games table says about this game (the server matched the demo to its row).
 function tableCard(t) {
   const text = (s) => esc(s).replace(/\n/g, '<br>');
@@ -1071,6 +1105,8 @@ function renderStats() {
     if (last && last !== first) html += `<p><b>Last to die:</b> ${hogLabel(last.hog, true)} <span class="dim">turn #${last.turn}</span></p>`;
     cards.push(`<div class="card">${html}</div>`);
     if (S.game && S.game.table) cards.push(tableCard(S.game.table));
+    const said = highlights(st);
+    if (said.length) cards.push(`<div class="card"><h3>Highlights</h3><ul class="facts">${said.map((x) => `<li>${x}</li>`).join('')}</ul></div>`);
   }
 
   // --- who hurt whom (teams)

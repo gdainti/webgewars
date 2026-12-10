@@ -42,7 +42,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .seasonsbar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 14px; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
 .seasonsbar h2 { margin: 0; font-size: 18px; flex: 1; }
 #seasons-body { margin-top: 14px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); max-width: 1500px; }
-#seasons a { color: var(--accent); text-decoration: none; }
+#seasons a, .facts a { color: var(--accent); text-decoration: none; }
 .facts { margin: 0; padding-left: 18px; } .facts li { margin: 5px 0; }
 .form i { display: inline-block; width: 9px; height: 9px; margin-right: 3px; border-radius: 50%; border: 1px solid var(--dim); }
 .form i.w { background: var(--accent); border-color: var(--accent); }

@@ -87,7 +87,7 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
   }));
   const teams = info.teams.map((team, t) => ({
     index: t, name: team.name, label: team.label || team.name, owner: team.owner, color: team.color,
-    turns: 0, skips: 0, dealtEnemy: 0, dealtTeam: 0, taken: 0, kills: 0, teamKills: 0, lost: 0,
+    turns: 0, skips: 0, hitTurns: 0, thinkTicks: 0, dealtEnemy: 0, dealtTeam: 0, taken: 0, kills: 0, teamKills: 0, lost: 0,
     weapons: new Map(), bestTurn: null, eliminated: null, alive: 0, health: 0,
   }));
   // damage[attackerTeam][victimTeam], kills likewise; index nTeams = nobody (environment)
@@ -167,6 +167,8 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
       if (teamOf(v.hog) === t.index) continue;
       dealt += v.damage; if (v.killed) killed++;
     }
+    if (dealt > 0) t.hitTurns++;
+    t.thinkTicks += Math.max(0, (turn.endTick ?? totalTicks) - turn.tick);
     if (dealt > 0 && (!t.bestTurn || dealt > t.bestTurn.damage)) t.bestTurn = { n: turn.n, tick: turn.tick, hog: turn.hog, damage: dealt, kills: killed };
   }
 
@@ -189,5 +191,61 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
     teams, hogs: [...hogs.values()], damage, kills, attacks, pairs: [...pairs.values()], deaths,
     winners, eliminationOrder: out,
     turns: played.length, placementTurns: turns.length - played.length, duration: totalTicks,
+  };
+}
+
+// Facts worth pointing out about one game, from its statistics and turns. Everything is a number
+// or an id, so the page can word it and the server can add it up over many games.
+//   firstBlood   the first hog killed by an enemy
+//   biggestTurn  most damage to enemies in one turn; multiKill: most enemy hogs killed in one turn
+//   lead         who was ahead in damage dealt, turn by turn: changes of leader, and each team's share of the turns in front
+//   quiet        the longest run of turns in which nobody was hurt
+export function gameFacts(st, turns, totalTicks) {
+  const played = turns.filter((t) => !t.placement);
+  const n = st.teams.length;
+  const enemyDeath = st.deaths.find((d) => d.killer >= 0 && teamOf(d.killer) !== teamOf(d.hog));
+  let biggestTurn = null, multiKill = null, quiet = { turns: 0, from: 0, tick: 0 }, calm = 0, calmStart = null;
+  const dealt = new Array(n).fill(0), ahead = new Array(n).fill(0);
+  let leader = -1, changes = 0, suddenDeath = null;
+  for (const turn of played) {
+    const team = teamOf(turn.hog);
+    let dmg = 0, kills = 0, any = 0;
+    for (const v of turn.victims.values()) {
+      any += v.damage;
+      if (teamOf(v.hog) === team) continue;
+      dmg += v.damage; if (v.killed) kills++;
+    }
+    if (dmg > 0 && (!biggestTurn || dmg > biggestTurn.damage)) biggestTurn = { team, hog: turn.hog, damage: dmg, kills, n: turn.n, tick: turn.tick };
+    if (kills > 1 && (!multiKill || kills > multiKill.kills)) multiKill = { team, hog: turn.hog, kills, damage: dmg, n: turn.n, tick: turn.tick };
+    if (any > 0) { calm = 0; calmStart = null; }
+    else {
+      if (!calm) calmStart = turn;
+      if (++calm > quiet.turns) quiet = { turns: calm, from: calmStart.n, tick: calmStart.tick };
+    }
+    if (team < n) dealt[team] += dmg;
+    const max = Math.max(...dealt), top = dealt.flatMap((d, i) => (d === max && max > 0 ? [i] : []));
+    if (top.length === 1) {
+      if (leader >= 0 && top[0] !== leader) changes++;
+      leader = top[0];
+      ahead[leader]++;
+    }
+    if (!suddenDeath && turn.after.some((x) => x.type === 'sd')) suddenDeath = { n: turn.n, tick: turn.after.find((x) => x.type === 'sd').tick };
+  }
+  const total = st.teams.reduce((a, t) => a + t.taken, 0);
+  const byDamage = [...st.teams].sort((a, b) => b.dealtEnemy - a.dealtEnemy);
+  const last = st.deaths[st.deaths.length - 1] || null;
+  return {
+    firstBlood: enemyDeath ? { killer: enemyDeath.killer, hog: enemyDeath.hog, n: enemyDeath.turn, tick: enemyDeath.tick } : null,
+    biggestTurn, multiKill,
+    quiet: quiet.turns > 1 ? quiet : null,
+    lead: { changes, share: ahead.map((a) => (played.length ? a / played.length : 0)) },
+    suddenDeath: suddenDeath && { ...suddenDeath, deathsAfter: st.deaths.filter((d) => d.tick >= suddenDeath.tick).length, deathsBefore: st.deaths.filter((d) => d.tick < suddenDeath.tick).length },
+    totalDamage: total,
+    deaths: { total: st.deaths.length, byNobody: st.deaths.filter((d) => d.killer < 0).length,
+      byOwnTeam: st.deaths.filter((d) => d.killer >= 0 && teamOf(d.killer) === teamOf(d.hog)).length },
+    revived: st.hogs.reduce((a, h) => a + h.revived, 0),
+    topDamage: byDamage[0] && byDamage[0].dealtEnemy > 0 ? byDamage[0].index : -1,
+    lastDeath: last && { killer: last.killer, hog: last.hog, n: last.turn, tick: last.tick },
+    turnSeconds: played.length ? Math.round(totalTicks / played.length / 1000) : 0,
   };
 }
