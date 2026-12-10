@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 const el = {
   file: $('file'), stage: $('stage'), drop: $('drop'), overlay: $('overlay'), status: $('status'),
   play: $('play'), restart: $('restart'), back: $('back'), fwd: $('fwd'), prev: $('prevturn'), next: $('nextturn'),
-  speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), camera: $('camera'), seek: $('seek'), marks: $('marks'), time: $('time'),
+  speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), camera: $('camera'), shot: $('shot'), seek: $('seek'), marks: $('marks'), time: $('time'),
   turns: $('turns'), turncount: $('turncount'), stats: $('stats'), gameinfo: $('gameinfo'),
   games: $('games'), gamecount: $('gamecount'), tabGames: $('tab-games'), tabTurns: $('tab-turns'),
 };
@@ -29,6 +29,7 @@ const S = {
   follow: true,        // camera mode: the engine follows the action, or the camera stays where the viewer put it
   games: [],           // library records: the server's facts, plus bytes and analysis once loaded
   game: null,          // the open library record
+  wantShot: false,     // a screenshot was asked for: taken after the next drawn frame
   showPlacement: false, // the hog-placing turns are folded into one line unless opened
   kf: null,            // keyframes of the running engine instance (keyframes.js)
   opening: null, reported: new Set(),
@@ -174,6 +175,7 @@ function frame(now) {
       if (over) S.over = true; else keyframe(M);
     }
     if (S.over) { overlay(''); setStatus('End of demo.'); }
+    else if (S.wantShot && S.seekTarget == null && st >= HW_STATE.game) saveScreenshot(M);
     syncAudio();
   } catch (e) {
     fail(e);
@@ -246,7 +248,7 @@ function updateUI() {
 }
 
 function setControls(enabled) {
-  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera]) b.disabled = !enabled;
+  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera, el.shot]) b.disabled = !enabled;
 }
 setControls(false);
 
@@ -261,6 +263,29 @@ el.speed.onchange = () => { S.speed = +el.speed.value; };
 function applyView(M) {
   try { M._hwengine_HW_TeamTags(S.teamTags ? 1 : 0); M._hwengine_HW_Camera(S.follow ? 1 : 0, 0); } catch (e) { /* engine gone */ }
 }
+// C, as in the game: save the picture. A WebGL canvas can only be read right after it was drawn, so
+// the request is picked up by frame() once the engine has drawn the next frame.
+function requestScreenshot() {
+  if (!S.M || S.booting) return;
+  if (S.over) return setStatus('The demo has ended: go back to a moment of the game to take a screenshot.', true);
+  S.wantShot = true;
+}
+function saveScreenshot(M) {
+  S.wantShot = false;
+  const tick = M._hwengine_HW_GameTicks();
+  const base = (S.game ? S.game.name : 'demo').replace(/\.hwd$/i, '').replace(/[^\w.-]+/g, '_');
+  const name = `${base}_${fmt(tick).replace(/:/g, '-')}.png`;
+  S.canvas.toBlob((blob) => {
+    if (!blob) return setStatus('Could not make the screenshot.', true);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    setStatus(`Screenshot saved: ${name}`);
+  }, 'image/png');
+}
+el.shot.onclick = requestScreenshot;
+
 // H, as in the game: the engine's automatic camera on or off
 function toggleCamera() {
   S.follow = !S.follow;
@@ -345,6 +370,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') { if (e.target.type !== 'range' && e.target.type !== 'checkbox') return; e.target.blur(); }
   switch (e.key) {
     case 'h': case 'H': toggleCamera(); break;
+    case 'c': case 'C': requestScreenshot(); break;
     case ' ': el.play.click(); break;
     case 'ArrowLeft': el.back.click(); break;
     case 'ArrowRight': el.fwd.click(); break;
