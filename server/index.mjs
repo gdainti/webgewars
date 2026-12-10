@@ -37,7 +37,7 @@ const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 const MAX_VIDEOS_PER_DEMO = 30;
 
 // what the site consists of; nothing else in the project folder is served
-const STATIC_FILES = new Set(['/index.html', '/demo.html', '/port.html']);
+const STATIC_FILES = new Set(['/index.html', '/demo.html', '/port.html', '/favicon.png']);
 const STATIC_DIRS = ['/src/', '/assets/', '/demo/'];
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -216,6 +216,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     try { p = decodeURIComponent(url.pathname); } catch { return json(res, 400, { error: 'bad path' }); }
     if (p === '/') p = '/index.html';
     if (p === '/demo') p = '/demo.html';
+    if (p === '/favicon.ico') p = '/favicon.png';   // what browsers ask for on their own
     if (p.includes('\0') || p.split('/').includes('..')) return json(res, 400, { error: 'bad path' });
     if (!STATIC_FILES.has(p) && !STATIC_DIRS.some((d) => p.startsWith(d))) return json(res, 404, { error: 'not found' });
     const full = path.join(ROOT, p);

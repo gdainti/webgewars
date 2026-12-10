@@ -10,7 +10,7 @@ ENV NODE_ENV=production \
 	PORT=5036 \
 	DATA_DIR=/data \
 	ADDRESS_HEADER=x-forwarded-for
-COPY package.json index.html demo.html port.html ./
+COPY package.json index.html demo.html port.html favicon.png ./
 COPY src ./src
 COPY assets ./assets
 COPY demo ./demo
