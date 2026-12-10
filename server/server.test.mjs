@@ -16,7 +16,7 @@ function demoBytes(seed = 'abc') {
 async function start() {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'webgewars-test-'));
   const sent = [];
-  const { server } = await createApp({ dataDir, notify: async (t) => { sent.push(t); }, log() {} });
+  const { server } = await createApp({ dataDir, notify: async (t) => { sent.push(t); }, log() {}, adminToken: 'secret-token' });
   await new Promise((r) => server.listen(0, r));
   const base = `http://127.0.0.1:${server.address().port}`;
   return { base, sent, dataDir, close: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) };
@@ -192,5 +192,19 @@ test('game data keeps its tag across deployments and may be cached for good by t
     const kept = await fetch(`${url}?v=${tag.slice(1, -1)}`);
     assert.match(kept.headers.get('cache-control'), /immutable/);
     assert.equal((await fetch(`${url}?v=other`)).headers.get('cache-control'), 'no-cache');
+  } finally { await s.close(); }
+});
+
+test('only the owner deletes a game, and it stays deleted', async () => {
+  const s = await start();
+  try {
+    const { demo } = await (await fetch(`${s.base}/api/demos?name=d.hwd`, { method: 'POST', body: demoBytes('del') })).json();
+    const del = (token) => fetch(`${s.base}/api/demos/${demo.id}`, { method: 'DELETE', headers: token ? { 'X-Admin-Token': token } : {} });
+    assert.equal((await del()).status, 403);
+    assert.equal((await del('guess')).status, 403);
+    assert.equal((await (await fetch(`${s.base}/api/demos`)).json()).length, 1);
+    assert.deepEqual(await (await del('secret-token')).json(), { removed: true });
+    assert.equal((await (await fetch(`${s.base}/api/demos`)).json()).length, 0);
+    assert.deepEqual(await (await fetch(`${s.base}/api/demos?name=d.hwd`, { method: 'POST', body: demoBytes('del') })).json(), { created: false, rejected: true });
   } finally { await s.close(); }
 });

@@ -19,6 +19,7 @@
 //   Each demo carries `table`: its row of the games table (sheet.mjs), or null.
 //   GET  /api/media                  the screenshots and videos of all games, grouped by game: [{ demo, shots, videos }]
 //   GET  /api/seasons                the games table as seasons, standings and all-time numbers; null without a table
+//   DELETE /api/demos/:id            the owner only (header X-Admin-Token = ADMIN_TOKEN): removes the game for good
 //   POST /api/events                 facts for the events chat (see events.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -59,7 +60,7 @@ const MIME = {
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.wasm']);
 
-export async function createApp({ dataDir, notify = async () => {}, addressHeader = '', log = console.log, table = { get: async () => null } } = {}) {
+export async function createApp({ dataDir, notify = async () => {}, addressHeader = '', log = console.log, table = { get: async () => null }, adminToken = '' } = {}) {
   const demoDir = path.join(dataDir, 'demos');
   const shotDir = path.join(dataDir, 'shots');
   await fsp.mkdir(demoDir, { recursive: true });
@@ -99,13 +100,13 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   const rejectedFile = path.join(dataDir, 'rejected.json');
   let rejected = new Set();
   try { rejected = new Set(JSON.parse(await fsp.readFile(rejectedFile, 'utf8'))); } catch { /* none yet */ }
-  async function dropDemo(meta) {
+  async function dropDemo(meta, why) {
     demos.delete(meta.id); digests.delete(meta.id);
     rejected.add(meta.id);
     await writeAtomic(rejectedFile, JSON.stringify([...rejected]));
     for (const kind of ['hwd', 'meta.json', 'analysis.json']) await fsp.rm(file(meta.id, kind), { force: true });
     for (const dir of [shotDir, videoDir]) await fsp.rm(path.join(dir, meta.id), { recursive: true, force: true });
-    log(`[demos] dropped ${meta.name}: ${meta.error ? 'cannot be replayed' : 'under 5 minutes, no winner'}`);
+    log(`[demos] dropped ${meta.name}: ${why || (meta.error ? 'cannot be replayed' : 'under 5 minutes, no winner')}`);
   }
   for (const meta of [...demos.values()]) if (notWorthKeeping(meta)) await dropDemo(meta);
 
@@ -170,6 +171,15 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
 
     const meta = demos.get(parts[2]);
     if (!meta) return json(res, 404, { error: 'no such demo' });
+
+    // The owner removes a game for good: the demo, its analysis and media go, and the file is not taken again.
+    if (parts.length === 3 && req.method === 'DELETE') {
+      if (!adminToken) return json(res, 403, { error: 'deleting is not set up on this server (ADMIN_TOKEN)' });
+      const given = Buffer.from(String(req.headers['x-admin-token'] || '')), want = Buffer.from(adminToken);
+      if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) return json(res, 403, { error: 'wrong admin token' });
+      await dropDemo(meta, 'deleted by the owner');
+      return json(res, 200, { removed: true });
+    }
 
     if (parts[3] === 'file' && req.method === 'GET') {
       return sendFile(req, res, file(meta.id, 'hwd'), { type: 'application/octet-stream', immutable: true });
@@ -491,7 +501,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const dataDir = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
   const { notify, why } = notifierFromEnv(process.env);
   const table = createTableSource({ link: process.env.STATS_SPREADSHEET_URL });
-  const { server, demos } = await createApp({ dataDir, notify, table, addressHeader: (process.env.ADDRESS_HEADER || '').toLowerCase() });
+  const { server, demos } = await createApp({ dataDir, notify, table, adminToken: (process.env.ADMIN_TOKEN || '').trim(), addressHeader: (process.env.ADDRESS_HEADER || '').toLowerCase() });
   server.listen(port, () => {
     console.log(`webgewars listening on :${port}, ${demos.size} demos in ${dataDir}, events chat ${why}, games table ${table.why}`);
     notify('🚀 webgewars started');
