@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseCsv, parseTable, matchDemo, matchDemos, demoDays, exportUrl, createTableSource } from './sheet.mjs';
+
+const CSV = [
+  'date,map,gdainti,NotToday,Arond,FreeWind,comment,info,specialists,duration,screens,xx',
+  'ONGOING,_,1,1,0,0,/,,,,,',
+  'TOTAL,_,3,2,1,0,/,,,,,',
+  ',,,,,,,,,,,',
+  'Season 1,,2,1,1,0,gdainti,"first season, no stats",,,,',
+  '23.01.2018,castle,,1,,0,"said ""hi"", then won",2018-01-23_22-51_12888,,,,',
+  '31.01.2018,christmas,1,,,0,"two lines\nof comment",,,,,',
+  '01.02.2018,city,1,,,0,,,,,,',
+  '01.02.2018,city,,,1,0,second city of the evening,,,,,',
+  'Season 2,,1,1,0,0,,,,,,',
+  '06.11.2026,golf,,1,,0,falls,soldier,Soldier,69 мин,https://prnt.sc/abc see the end,',
+  '08.11.2026,stage,1,,,0,,,Sniper,70 мин,,',
+  '09.11.2026,fruit,,,,0,draw,,,,,',
+].join('\n');
+
+const demo = (name, theme, winner, extra = {}) => ({
+  name, theme, script: 'The Specialists',
+  teams: [{ owner: '_gdainti' }, { owner: 'NotToday' }, { owner: 'Arond' }],
+  summary: winner == null ? null : { winners: winner < 0 ? [] : [winner] }, ...extra,
+});
+
+test('csv with quotes and line breaks', () => {
+  assert.deepEqual(parseCsv('a,"b ""c"", d","e\nf"\n1,2,3'), [['a', 'b "c", d', 'e\nf'], ['1', '2', '3']]);
+});
+
+test('the table is read into seasons and games', () => {
+  const t = parseTable(CSV);
+  assert.deepEqual(t.players, ['gdainti', 'NotToday', 'Arond', 'FreeWind']);
+  assert.deepEqual(t.seasons.map((s) => [s.number, s.games.length, s.winner]), [[1, 4, 'gdainti'], [2, 3, null]]);
+  assert.deepEqual(t.games.map((g) => g.winner), ['NotToday', 'gdainti', 'gdainti', 'Arond', 'NotToday', 'gdainti', null]);
+  assert.equal(t.games[1].comment, 'two lines\nof comment');
+  assert.equal(parseTable('some,other,sheet\n1,2,3'), null);
+});
+
+test('a game past midnight belongs to the evening before', () => {
+  assert.deepEqual(demoDays({ name: '2018-02-01_00-08_12888.hwd' }), ['2018-01-31', '2018-02-01']);
+  assert.deepEqual(demoDays({ name: '2026-11-08_23-30_15451.59.hwd' }), ['2026-11-08']);
+});
+
+test('a demo finds its row', () => {
+  const t = parseTable(CSV);
+  // by date and theme, the winner agreeing; standings are those after the game
+  const m = matchDemo(t, demo('2026-11-08_23-30_15451.59.hwd', 'Stage', 0));
+  assert.equal(m.season, 2);
+  assert.equal(m.numberInSeason, 2);
+  assert.equal(m.matchedBy, 'date, theme and winner');
+  assert.equal(m.survivors, 'Sniper');
+  assert.deepEqual(m.standings.map((s) => [s.place, s.player, s.wins]), [[1, 'gdainti', 1], [1, 'NotToday', 1], [3, 'Arond', 0]]);
+  // past midnight
+  assert.equal(matchDemo(t, demo('2018-02-01_00-08_12888.hwd', 'Christmas', 0)).day, '2018-01-31');
+  // the file named in the row wins over everything else
+  assert.equal(matchDemo(t, demo('2018-01-23_22-51_12888.hwd', 'Nature', 2, { script: null })).matchedBy, 'file name');
+  // the same theme twice in one evening: the winner tells them apart
+  assert.equal(matchDemo(t, demo('2018-02-01_22-00_1.hwd', 'City', 2)).comment, 'second city of the evening');
+  assert.equal(matchDemo(t, demo('2018-02-01_21-00_1.hwd', 'City', 0)).comment, '');
+  // not analyzed yet: date and theme are enough
+  assert.equal(matchDemo(t, demo('2026-11-06_23-58_1.hwd', 'Golf', null)).matchedBy, 'date and theme');
+  assert.deepEqual(matchDemo(t, demo('2026-11-06_23-58_1.hwd', 'Golf', 1)).links, ['https://prnt.sc/abc']);
+  assert.equal(matchDemo(t, demo('2026-11-06_23-58_1.hwd', 'Golf', 1)).notes, 'see the end');
+});
+
+test('what does not fit is not matched', () => {
+  const t = parseTable(CSV);
+  assert.equal(matchDemo(t, demo('2026-11-08_23-30_1.hwd', 'Golf', 0)), null);                       // other theme
+  assert.equal(matchDemo(t, demo('2026-11-11_23-30_1.hwd', 'Stage', 0)), null);                      // other day
+  assert.equal(matchDemo(t, demo('2026-11-08_23-30_1.hwd', 'Stage', 1)), null);                      // other winner
+  assert.equal(matchDemo(t, demo('2026-11-08_23-30_1.hwd', 'Stage', 0, { script: 'Highlander' })), null);
+  assert.equal(matchDemo(null, demo('2026-11-08_23-30_1.hwd', 'Stage', 0)), null);
+});
+
+test('the spreadsheet link becomes an export address, anything else is refused', () => {
+  assert.equal(exportUrl('https://docs.google.com/spreadsheets/d/1AbC_defGHIjklMNOpqrSTUvwxyz012345/edit?gid=42#gid=42'),
+    'https://docs.google.com/spreadsheets/d/1AbC_defGHIjklMNOpqrSTUvwxyz012345/export?format=csv&gid=42');
+  assert.equal(exportUrl('https://example.com/spreadsheets/d/1AbC_defGHIjklMNOpqrSTUvwxyz012345/edit'), null);
+  assert.equal(exportUrl('not a link'), null);
+});
+
+test('a sheet that cannot be read is no table, not an error', async () => {
+  const link = 'https://docs.google.com/spreadsheets/d/1AbC_defGHIjklMNOpqrSTUvwxyz012345/edit';
+  const logs = [];
+  const down = createTableSource({ link, log: (l) => logs.push(l), fetchImpl: async () => { throw new Error('is unreachable'); } });
+  assert.equal(await down.get(), null);
+  assert.equal(logs.length, 1);
+  const denied = createTableSource({ link, log() {}, fetchImpl: async () => new Response('<html>sign in</html>', { status: 401 }) });
+  assert.equal(await denied.get(), null);
+  const html = createTableSource({ link, log() {}, fetchImpl: async () => new Response('<html>sign in</html>') });
+  assert.equal(await html.get(), null);
+  const ok = createTableSource({ link, log() {}, fetchImpl: async () => new Response(CSV) });
+  assert.equal((await ok.get()).games.length, 7);
+  assert.equal(await createTableSource({}).get(), null);
+});
+
+test('a table date a day off still fits, and says so', () => {
+  const t = parseTable(CSV);
+  const m = matchDemo(t, demo('2026-11-07_23-48_1.hwd', 'Stage', 0));
+  assert.equal(m.day, '2026-11-08');
+  assert.match(m.matchedBy, /a day apart/);
+  assert.equal(matchDemo(t, demo('2026-11-09_23-48_1.hwd', 'Stage', 0)).day, '2026-11-08');
+});
+
+test('a restarted game: the row goes to the demo that was played out', () => {
+  const t = parseTable(CSV);
+  const aborted = { ...demo('2026-11-08_22-20_1.hwd', 'Stage', -1), id: 'a', size: 3000 };
+  aborted.summary = { winners: [], finished: false, duration: 60000 };
+  const played = { ...demo('2026-11-08_23-30_1.hwd', 'Stage', 0), id: 'b', size: 88000 };
+  played.summary = { winners: [0], finished: true, duration: 4200000 };
+  const fresh = { ...demo('2026-11-06_23-58_1.hwd', 'Golf', null), id: 'c', size: 90000 };
+  const rows = matchDemos(t, [aborted, played, fresh]);
+  assert.deepEqual([...rows.keys()].sort(), ['b', 'c']);
+  assert.equal(rows.get('b').numberInSeason, 2);
+  assert.equal(matchDemos(null, [played]).size, 0);
+});

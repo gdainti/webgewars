@@ -34,6 +34,8 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .shotgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; }
 .shot { position: relative; padding: 0; border: 1px solid rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; background: #000; cursor: pointer; display: block; }
 .shot:hover { border-color: var(--accent); }
+.chip.season { border-color: var(--accent); }
+.card .quote { white-space: normal; border-left: 3px solid rgba(255,255,255,.25); padding-left: 10px; }
 .mediah { margin: 12px 10px 0; font-size: 12px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--dim); }
 .shot video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; pointer-events: none; }
 .shot.video i { position: absolute; left: 6px; top: 4px; font-style: normal; color: #fff; text-shadow: 0 1px 3px #000; }

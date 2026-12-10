@@ -135,3 +135,12 @@ test('videos are stored with their demo and served in ranges', async () => {
     assert.deepEqual((await fs.readdir(dir)).filter((f) => f.endsWith('.part')), []);
   } finally { await s.close(); }
 });
+
+test('a demo carries its row of the games table, and none when there is no table', async () => {
+  const s = await start();
+  try {
+    const made = await (await fetch(`${s.base}/api/demos?name=a.hwd`, { method: 'POST', body: demoBytes('table') })).json();
+    assert.equal(made.demo.table, null);
+    assert.equal((await (await fetch(`${s.base}/api/demos`)).json())[0].table, null);
+  } finally { await s.close(); }
+});

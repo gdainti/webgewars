@@ -120,6 +120,15 @@ Limits: 200 screenshots (4 MB each) and 30 videos (200 MB each) per game. A vide
 is shown, pauses and jumps included; if storing it fails it is downloaded instead.
 “⏺ turn” records the whole current turn: it goes to the turn's start, plays at 1× and stops when the next turn begins.
 
+Games table (optional): `STATS_SPREADSHEET_URL` in `.env` is the link of a Google spreadsheet readable by link, with
+the group's seasons and games (`server/sheet.mjs` describes the layout). The server reads it every 10 minutes and
+matches each stored demo to its row: The Specialists, the same theme, the same evening (a game that ends after
+midnight belongs to the evening before; a table date one day off is accepted), and the same winner once the demo is
+analyzed. When a game was restarted, the row goes to the demo that was played out. A matched game shows its season and
+number in the list, can be filtered by season, and gets a "From the games table" card: the season's standings after
+that game, the winner, survivors, noted length, comments and screenshot links. Without the setting, or when the sheet
+cannot be read or looks different, the player works as before.
+
 Known limits: games on hand-drawn maps crash the engine build.
 The engine and game data are GPLv2 (Hedgewars).
 

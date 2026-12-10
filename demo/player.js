@@ -19,7 +19,7 @@ const el = {
   speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), camera: $('camera'), shot: $('shot'), rec: $('rec'), recturn: $('recturn'), seek: $('seek'), marks: $('marks'), time: $('time'),
   turns: $('turns'), turncount: $('turncount'), stats: $('stats'), gameinfo: $('gameinfo'),
   games: $('games'), gamecount: $('gamecount'), tabGames: $('tab-games'), tabTurns: $('tab-turns'),
-  gamefilter: $('gamefilter'), fOrder: $('f-order'), fScript: $('f-script'), fTheme: $('f-theme'), fWinner: $('f-winner'),
+  gamefilter: $('gamefilter'), fOrder: $('f-order'), fScript: $('f-script'), fTheme: $('f-theme'), fWinner: $('f-winner'), fSeason: $('f-season'),
   shots: $('shots'), shotcount: $('shotcount'), tabShots: $('tab-shots'), lightbox: $('lightbox'),
 };
 
@@ -694,7 +694,8 @@ const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'sho
 
 // The list of games: ordered by the date of the game (newest or oldest first), and narrowed by game
 // type, map theme and winner. The choices offered are the ones that occur in the library.
-const F = { order: localStorage.getItem('hw-order') === 'asc' ? 'asc' : 'desc', script: '', theme: '', winner: '' };
+const F = { order: localStorage.getItem('hw-order') === 'asc' ? 'asc' : 'desc', script: '', theme: '', winner: '', season: '' };
+const seasonOf = (g) => (g.table && g.table.season) || 0;
 const scriptOf = (g) => g.script || 'Normal game';
 const winnersOf = (g) => (g.summary ? g.summary.winners.map((i) => playerLabels(g.teams)[i]).filter(Boolean) : []);
 
@@ -710,17 +711,23 @@ function renderFilters() {
   fillSelect(el.fTheme, 'Any theme', S.games.map((g) => g.theme), F.theme);
   fillSelect(el.fWinner, 'Any winner', S.games.flatMap(winnersOf), F.winner);
   for (const o of el.fTheme.options) if (o.value) o.textContent = themeLabel(o.value);
+  // seasons come from the games table; without it there is nothing to choose
+  const seasons = [...new Set(S.games.map(seasonOf).filter(Boolean))].sort((a, b) => a - b);
+  el.fSeason.hidden = !seasons.length && !F.season;
+  const html = '<option value="">Any season</option>' + seasons.map((n) => `<option value="${n}"${String(n) === F.season ? ' selected' : ''}>Season ${n}</option>`).join('');
+  if (el.fSeason.dataset.html !== html) { el.fSeason.innerHTML = html; el.fSeason.dataset.html = html; }
 }
 el.fOrder.onclick = () => { F.order = F.order === 'desc' ? 'asc' : 'desc'; localStorage.setItem('hw-order', F.order); renderGames(); };
 el.fScript.onchange = () => { F.script = el.fScript.value; renderGames(); };
 el.fTheme.onchange = () => { F.theme = el.fTheme.value; renderGames(); };
 el.fWinner.onchange = () => { F.winner = el.fWinner.value; renderGames(); };
+el.fSeason.onchange = () => { F.season = el.fSeason.value; renderGames(); };
 
 function renderGames() {
   renderFilters();
   const dir = F.order === 'desc' ? -1 : 1;
   const games = S.games
-    .filter((g) => (!F.script || scriptOf(g) === F.script) && (!F.theme || g.theme === F.theme) && (!F.winner || winnersOf(g).includes(F.winner)))
+    .filter((g) => (!F.script || scriptOf(g) === F.script) && (!F.theme || g.theme === F.theme) && (!F.winner || winnersOf(g).includes(F.winner)) && (!F.season || String(seasonOf(g)) === F.season))
     .sort((a, b) => dir * (a.date - b.date) || a.name.localeCompare(b.name));
   el.gamecount.textContent = !S.games.length ? '' : games.length === S.games.length ? `(${games.length})` : `(${games.length}/${S.games.length})`;
   if (S.games.length && !games.length) {
@@ -744,7 +751,7 @@ function renderGames() {
     return `<div class="game${S.game === g ? ' current' : ''}" data-id="${esc(g.id)}">`
       + (g.thumb ? `<img class="thumb" src="${esc(g.thumb)}" alt="Map shape">` : '<div class="thumb"></div>')
       + `<div class="meta"><div class="date">${esc(dateFmt.format(new Date(g.date)))}</div>`
-      + `<div class="tags"><span class="chip">${esc(g.script || 'Normal game')}</span>${mapChips(g)}</div>`
+      + `<div class="tags"><span class="chip">${esc(g.script || 'Normal game')}</span>${mapChips(g)}${g.table && g.table.season ? `<span class="chip season" title="From the games table">Season ${g.table.season} · game ${g.table.numberInSeason}</span>` : ''}</div>`
       + `<div class="gteams">${teams}</div><div class="dim small" data-state>${state}</div></div>`
       + `</div>`;
   }).join('');
@@ -989,6 +996,27 @@ function topWeapons(map, n = 4) {
 const best = (rows, key) => { const m = Math.max(...rows.map((r) => r[key])); return m > 0 ? m : null; };
 const cell = (v, max) => `<td${max != null && v === max ? ' class="best"' : ''}>${v}</td>`;
 
+// What the group's games table says about this game (the server matched the demo to its row).
+function tableCard(t) {
+  const text = (s) => esc(s).replace(/\n/g, '<br>');
+  let html = '<h3>From the games table</h3>';
+  if (t.season) {
+    html += `<p class="big">Season ${t.season} · game ${t.numberInSeason} of ${t.gamesInSeason}</p>`;
+    if (t.seasonWinner) html += `<p class="dim">The season went to ${esc(t.seasonWinner)}.</p>`;
+    if (t.standings.length) html += '<p><b>Season after this game:</b> ' + t.standings.map((s) => `${s.place}. ${esc(s.player)} <span class="dim">${s.wins} ${s.wins === 1 ? 'win' : 'wins'}</span>`).join(' &nbsp; ') + '</p>';
+  }
+  if (t.winner) html += `<p><b>Winner in the table:</b> ${esc(t.winner)}</p>`;
+  if (t.survivors) html += `<p><b>Survived:</b> ${esc(t.survivors)}</p>`;
+  if (t.duration) html += `<p><b>Length noted:</b> ${esc(t.duration)}</p>`;
+  if (t.comment) html += `<p class="quote">${text(t.comment)}</p>`;
+  if (t.info) html += `<p class="dim">${text(t.info)}</p>`;
+  if (t.notes) html += `<p class="dim">${text(t.notes)}</p>`;
+  if (t.links.length) html += '<p>' + t.links.filter((l) => /^https?:\/\//.test(l)).map((l, i) => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">Screenshot ${i + 1}</a>`).join(' &nbsp; ') + '</p>';
+  if (t.seasonNote) html += `<p class="dim small">Season note: ${text(t.seasonNote)}</p>`;
+  html += `<p class="dim small">Matched by ${esc(t.matchedBy)}.</p>`;
+  return `<div class="card">${html}</div>`;
+}
+
 function renderStats() {
   const st = S.stats;
   const cards = [];
@@ -1013,6 +1041,7 @@ function renderStats() {
     if (first) html += `<p><b>First to die:</b> ${hogLabel(first.hog, true)} <span class="dim">turn #${first.turn}${st.hogs.find((h) => h.id === first.hog)?.revived ? ', later resurrected' : ''}${first.killer >= 0 && first.killer !== first.hog ? ', by ' + esc(hogById(S.info, first.killer)?.hog.name ?? '?') : ''}</span></p>`;
     if (last && last !== first) html += `<p><b>Last to die:</b> ${hogLabel(last.hog, true)} <span class="dim">turn #${last.turn}</span></p>`;
     cards.push(`<div class="card">${html}</div>`);
+    if (S.game && S.game.table) cards.push(tableCard(S.game.table));
   }
 
   // --- who hurt whom (teams)

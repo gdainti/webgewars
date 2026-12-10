@@ -14,6 +14,7 @@
 //   GET  /api/demos/:id/videos       recordings of this demo: [{ file, tick, seconds, addedAt }]
 //   POST /api/demos/:id/videos?tick=&seconds=   body: a WebM file, written straight to disk
 //   GET  /api/demos/:id/videos/:file the WebM (byte ranges supported, for seeking)
+//   Each demo carries `table`: its row of the games table (sheet.mjs), or null.
 //   POST /api/events                 facts for the events chat (see events.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -25,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { parseDemo } from '../demo/hwd.js';
 import { notifierFromEnv } from './notifier.mjs';
 import { createEvents } from './events.mjs';
+import { createTableSource, matchDemos } from './sheet.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -46,7 +48,7 @@ const MIME = {
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.wasm']);
 
-export async function createApp({ dataDir, notify = async () => {}, addressHeader = '', log = console.log } = {}) {
+export async function createApp({ dataDir, notify = async () => {}, addressHeader = '', log = console.log, table = { get: async () => null } } = {}) {
   const demoDir = path.join(dataDir, 'demos');
   const shotDir = path.join(dataDir, 'shots');
   await fsp.mkdir(demoDir, { recursive: true });
@@ -65,7 +67,8 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   }
   const file = (id, kind) => path.join(demoDir, `${id}.${kind}`);
   const saveMeta = (meta) => writeAtomic(file(meta.id, 'meta.json'), JSON.stringify(meta));
-  const publicMeta = (m) => m;
+  // what a client gets: the stored facts plus the game's row of the games table, when there is one
+  const publicMeta = async (m) => ({ ...m, table: matchDemos(await table.get(), demos.values()).get(m.id) ?? null });
 
   const events = createEvents({ notify, demoName: (id) => demos.get(id)?.name ?? null });
   const limits = { upload: rateLimiter(400, 10 * 60_000), shots: rateLimiter(120, 10 * 60_000), videos: rateLimiter(20, 10 * 60_000), analysis: rateLimiter(400, 10 * 60_000), events: rateLimiter(120, 10 * 60_000) };
@@ -93,7 +96,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     if (parts[1] !== 'demos') return json(res, 404, { error: 'not found' });
 
     if (parts.length === 2 && req.method === 'GET') {
-      return json(res, 200, [...demos.values()].map(publicMeta));
+      { const rows = matchDemos(await table.get(), demos.values()); return json(res, 200, [...demos.values()].map((m) => ({ ...m, table: rows.get(m.id) ?? null }))); }
     }
 
     if (parts.length === 2 && req.method === 'POST') {
@@ -101,7 +104,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       const bytes = await readBody(req, MAX_DEMO_BYTES);
       const id = crypto.createHash('sha256').update(bytes).digest('hex');
       const existing = demos.get(id);
-      if (existing) return json(res, 200, { created: false, demo: publicMeta(existing) });
+      if (existing) return json(res, 200, { created: false, demo: await publicMeta(existing) });
       if (demos.size >= MAX_DEMOS) return json(res, 507, { error: 'the library is full' });
 
       let info;
@@ -121,7 +124,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       await saveMeta(meta);
       demos.set(id, meta);
       events.demoAdded(meta, cleanVisitor(url.searchParams.get('visitor')));
-      return json(res, 201, { created: true, demo: publicMeta(meta) });
+      return json(res, 201, { created: true, demo: await publicMeta(meta) });
     }
 
     const meta = demos.get(parts[2]);
@@ -188,7 +191,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     if (parts[3] === 'analysis' && req.method === 'PUT') {
       if (!limits.analysis(ip)) return json(res, 429, { error: 'too many requests' });
       const body = await readBody(req, MAX_ANALYSIS_BYTES);
-      if (meta.analyzed) return json(res, 409, { error: 'already analyzed', demo: publicMeta(meta) });
+      if (meta.analyzed) return json(res, 409, { error: 'already analyzed', demo: await publicMeta(meta) });
       let data;
       try { data = JSON.parse(body.toString('utf8')); } catch { return json(res, 400, { error: 'not JSON' }); }
       const checked = checkAnalysis(data, meta);
@@ -200,7 +203,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         meta.error = checked.error;   // remembered, so not every visitor's browser retries a demo that cannot be replayed
       }
       await saveMeta(meta);
-      return json(res, 200, { demo: publicMeta(meta) });
+      return json(res, 200, { demo: await publicMeta(meta) });
     }
 
     return json(res, 405, { error: 'method not allowed' });
@@ -396,9 +399,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const port = Number(process.env.PORT || 5036);
   const dataDir = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
   const { notify, why } = notifierFromEnv(process.env);
-  const { server, demos } = await createApp({ dataDir, notify, addressHeader: (process.env.ADDRESS_HEADER || '').toLowerCase() });
+  const table = createTableSource({ link: process.env.STATS_SPREADSHEET_URL });
+  const { server, demos } = await createApp({ dataDir, notify, table, addressHeader: (process.env.ADDRESS_HEADER || '').toLowerCase() });
   server.listen(port, () => {
-    console.log(`webgewars listening on :${port}, ${demos.size} demos in ${dataDir}, events chat ${why}`);
+    console.log(`webgewars listening on :${port}, ${demos.size} demos in ${dataDir}, events chat ${why}, games table ${table.why}`);
     notify('🚀 webgewars started');
   });
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });

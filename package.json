@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server/index.mjs",
-    "test": "node --test server/server.test.mjs"
+    "start": "node --env-file-if-exists=.env server/index.mjs",
+    "test": "node --test server/server.test.mjs server/sheet.test.mjs"
   },
   "engines": {
     "node": ">=22"
