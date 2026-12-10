@@ -2,37 +2,50 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Webgewars — Basic Training</title>
+<title>Webgewars</title>
 <style>
   html, body { margin: 0; height: 100%; background: #13124f; overflow: hidden;
     font-family: system-ui, sans-serif; color: #eee; }
-  #game { display: block; width: 100vw; height: 100vh; outline: none; }
+  #stage { position: fixed; inset: 0; background: #000; display: none; }
+  #stage canvas { display: block; width: 100%; height: 100%; outline: none; }
   #menu { position: fixed; inset: 0; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 18px;
-    background: rgb(19,18,82); z-index: 10; }
-  #menu h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: 1px; }
-  #menu p { margin: 0 0 14px; opacity: .65; font-size: 13px; max-width: 460px; text-align: center; }
-  #menu button { width: 290px; padding: 13px 18px; font-size: 16px; cursor: pointer;
-    color: #fff; background: rgba(0,0,16,.85); border: 2px solid #fff; border-radius: 4px; }
-  #menu button:hover { background: #2a2a60; }
-  #keys { margin-top: 10px; font-size: 12px; opacity: .55; line-height: 1.7; text-align: center; }
+    align-items: center; justify-content: center; gap: 12px; background: rgb(19,18,82); z-index: 10; }
+  #menu h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: 1px; }
+  #menu p { margin: 0 0 10px; opacity: .65; font-size: 13px; max-width: 480px; text-align: center; }
+  button { width: 300px; padding: 12px 18px; font-size: 16px; cursor: pointer;
+    color: #fff; background: rgba(0,0,16,.85); border: 2px solid #fff; border-radius: 4px; font-family: inherit; }
+  button:hover { background: #2a2a60; }
+  button.minor { width: auto; padding: 6px 12px; font-size: 13px; border-width: 1px; opacity: .8; }
+  #menu .sep { height: 8px; }
+  #keys { margin-top: 8px; font-size: 12px; opacity: .55; line-height: 1.7; text-align: center; }
+  #menu a { color: #fff; opacity: .5; font-size: 12px; }
+  #overlay { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; background: rgba(8,8,40,.82); z-index: 20; font-size: 18px; text-align: center; white-space: pre-line; }
+  #overlay.err { font-size: 13px; }
+  #hud { position: fixed; top: 8px; left: 8px; z-index: 15; display: none; gap: 6px; }
 </style>
 </head>
 <body>
-<canvas id="game"></canvas>
-<div id="menu" style="display:none">
-  <h1>Basic Training</h1>
-  <p>A browser port of the Hedgewars engine. Pick a training mission.</p>
-  <button id="btn-bazooka">Basic Bazooka Training</button>
-  <button id="btn-grenade">Basic Grenade Training</button>
+<div id="stage"></div>
+<div id="hud"><button class="minor" id="quit" title="Leave the mission">☰ Menu</button></div>
+<div id="menu">
+  <h1>Webgewars</h1>
+  <p>Hedgewars in the browser: the original game engine, compiled to WebAssembly. Pick a training mission.</p>
+  <div id="missions"></div>
+  <div class="sep"></div>
   <button onclick="location.href='demo.html'">Demo player</button>
   <div id="keys">
-    <b>Tab</b> / right click — ammo menu &nbsp;·&nbsp; <b>↑ ↓</b> aim &nbsp;·&nbsp; <b>← →</b> walk / turn<br>
-    <b>Space</b> hold to charge, release to fire &nbsp;·&nbsp; <b>1–5</b> grenade timer<br>
-    <b>Shift</b> precise aim &nbsp;·&nbsp; <b>Shift + 1–5</b> bounciness
+    <b>← →</b> walk &nbsp;·&nbsp; <b>↑ ↓</b> aim &nbsp;·&nbsp; <b>Space</b> hold to charge, release to fire<br>
+    <b>Enter</b> jump &nbsp;·&nbsp; <b>Backspace</b> high jump &nbsp;·&nbsp; <b>right click</b> weapons &nbsp;·&nbsp; <b>1–5</b> timer<br>
+    The first click in the game captures the mouse (it moves the camera); <b>Esc</b> releases it.
   </div>
+  <a href="port.html">the earlier JavaScript port of the training</a>
 </div>
-<script type="module" src="src/main.js"></script>
+<div id="overlay"></div>
+<script src="demo/engine/hwengine.js"></script>
+<script src="demo/mount.js"></script>
+<script type="module" src="demo/play.js"></script>
 </body>
 </html>

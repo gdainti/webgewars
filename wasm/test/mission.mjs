@@ -1,0 +1,20 @@
+// node mission.mjs [script]: starts a training mission headless (no player input) and prints how far it gets
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { missionSetup } from '../../demo/mission.js';
+const require = createRequire(import.meta.url);
+const create = require('../../demo/engine/hwengine.js');
+globalThis.self = globalThis;
+await import('../../demo/mount.js');
+const root = new URL('../../demo/', import.meta.url);
+const log = [];
+const M = await create({ print: (s) => log.push(s), printErr: (s) => log.push(s) });
+hwMountData(M, JSON.parse(fs.readFileSync(new URL('data/hwdata.json', root))), new Uint8Array(fs.readFileSync(new URL('data/hwdata.bin', root))));
+M.FS.writeFile('/mission.hws', missionSetup(process.argv[2] || 'Missions/Training/Basic_Training_-_Bazooka.lua'));
+M._hw_headless();
+M.callMain(['/mission.hws', '--prefix', '/Data', '--user-prefix', '/user', '--stats-only', '--nosound', '--nomusic']);
+for (let i = 0; i < 20 && M._hwengine_HW_GameState() < 2; i++) M._hwengine_HW_Frame(0);
+console.log('state after start:', M._hwengine_HW_GameState(), 'ticks', M._hwengine_HW_GameTicks());
+for (let i = 0; i < 100 && M._hwengine_HW_GameState() === 2; i++) M._hwengine_HW_Frame(100);
+console.log('after 10 s of frames: state', M._hwengine_HW_GameState(), 'ticks', M._hwengine_HW_GameTicks(), 'hog 0 health', M._hwengine_HW_HogHealth(0));
+console.log(log.slice(-45).join("\n"));

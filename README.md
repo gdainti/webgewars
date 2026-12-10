@@ -1,19 +1,26 @@
 # Webgewars
 
-A browser port of the [Hedgewars](https://hedgewars.org) engine (`../hw`, GPLv2), covering the
-two original training missions: **Basic Bazooka Training** and **Basic Grenade Training**.
-Physics, rendering and mission scripts are ported from the original source, not approximated.
+[Hedgewars](https://hedgewars.org) (GPLv2) in the browser, in three parts:
+
+- **Training** (`index.html`): the five original training missions, played in the original 1.0.0
+  engine compiled to WebAssembly: the same build the demo player uses (`demo/engine`). The page
+  writes the setup the game's own frontend would send (`demo/mission.js`) and lets the engine take
+  the keyboard and mouse (`demo/play.js`).
+- **Demo player** (`demo.html`): see below.
+- **JavaScript port** (`port.html`, `src/`): the earlier hand-written port of the engine, covering
+  Basic Bazooka Training and Basic Grenade Training. Physics, rendering and mission scripts are
+  ported from the original source. Kept for reference; the menu links to it.
 
 ## Run
 
-No build step. Plain ES modules served over HTTP:
-
 ```bash
-python3 -m http.server 8099
-# open http://localhost:8099/          (mission menu)
-#      http://localhost:8099/?m=bazooka
-#      http://localhost:8099/?m=grenade
+npm start            # node server/index.mjs, http://localhost:5036/
 ```
+
+The demo player needs this server (it stores the demos). Training and the JavaScript port also work
+from any static file server.
+
+The sections up to "Demo player" describe the JavaScript port.
 
 ## Controls (Hedgewars defaults)
 

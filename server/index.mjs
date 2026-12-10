@@ -27,7 +27,7 @@ const MAX_ANALYSIS_BYTES = 3 * 1024 * 1024;
 const MAX_DEMOS = 5000;
 
 // what the site consists of; nothing else in the project folder is served
-const STATIC_FILES = new Set(['/index.html', '/demo.html']);
+const STATIC_FILES = new Set(['/index.html', '/demo.html', '/port.html']);
 const STATIC_DIRS = ['/src/', '/assets/', '/demo/'];
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',

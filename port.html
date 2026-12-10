@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webgewars — JavaScript port (old training)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #13124f; overflow: hidden;
+    font-family: system-ui, sans-serif; color: #eee; }
+  #game { display: block; width: 100vw; height: 100vh; outline: none; }
+  #menu { position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px;
+    background: rgb(19,18,82); z-index: 10; }
+  #menu h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: 1px; }
+  #menu p { margin: 0 0 14px; opacity: .65; font-size: 13px; max-width: 460px; text-align: center; }
+  #menu button { width: 290px; padding: 13px 18px; font-size: 16px; cursor: pointer;
+    color: #fff; background: rgba(0,0,16,.85); border: 2px solid #fff; border-radius: 4px; }
+  #menu button:hover { background: #2a2a60; }
+  #keys { margin-top: 10px; font-size: 12px; opacity: .55; line-height: 1.7; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="menu" style="display:none">
+  <h1>Basic Training</h1>
+  <p>A browser port of the Hedgewars engine. Pick a training mission.</p>
+  <button id="btn-bazooka">Basic Bazooka Training</button>
+  <button id="btn-grenade">Basic Grenade Training</button>
+  <button onclick="location.href='./'">Back to the main menu</button>
+  <div id="keys">
+    <b>Tab</b> / right click — ammo menu &nbsp;·&nbsp; <b>↑ ↓</b> aim &nbsp;·&nbsp; <b>← →</b> walk / turn<br>
+    <b>Space</b> hold to charge, release to fire &nbsp;·&nbsp; <b>1–5</b> grenade timer<br>
+    <b>Shift</b> precise aim &nbsp;·&nbsp; <b>Shift + 1–5</b> bounciness
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
