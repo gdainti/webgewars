@@ -37,7 +37,7 @@ emcc $OPT -g1 --profiling-funcs $PORTS $O/*/*.o -o $B/out/hwengine.js \
   -sFULL_ES2=1 -sMAX_WEBGL_VERSION=1 \
   -sMODULARIZE=1 -sEXPORT_NAME=createHWEngine -sENVIRONMENT=web,worker,node \
   -sEXPORTED_RUNTIME_METHODS=ENV,JSEvents,GL,FS,callMain,ccall,cwrap,HEAPU8,UTF8ToString \
-  -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_sbrk,_hwengine_HW_Frame,_hwengine_HW_Advance,_hwengine_HW_GameTicks,_hwengine_HW_GameState,_hwengine_HW_HogHealth,_hwengine_HW_LandPreview,_hwengine_HW_Pan,_hwengine_HW_Zoom,_hwengine_HW_SetVolume,_hwengine_HW_Restored,_hw_headless $LDEXTRA \
+  -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_sbrk,_hwengine_HW_Frame,_hwengine_HW_Advance,_hwengine_HW_GameTicks,_hwengine_HW_GameState,_hwengine_HW_HogHealth,_hwengine_HW_LandPreview,_hwengine_HW_Pan,_hwengine_HW_Zoom,_hwengine_HW_SetVolume,_hwengine_HW_Restored,_hwengine_HW_TeamTags,_hw_headless $LDEXTRA \
   -sFORCE_FILESYSTEM=1 -sEXIT_RUNTIME=0 -sINVOKE_RUN=0 -lidbfs.js -lnodefs.js
 ls -la $B/out
 # install into the web page

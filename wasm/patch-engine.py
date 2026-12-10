@@ -251,7 +251,7 @@ begin"""),
 patch('hwengine.pas', [
     ('function HW_LandPreview: pointer; cdecl; export;\n\nprocedure preInitEverything();',
      'function HW_LandPreview: pointer; cdecl; export;\nfunction HW_Pan(dx, dy: LongInt): LongInt; cdecl; export;\n'
-     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
+     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
     ('var n: LongInt;\nbegin\n    fastScrolling:= true;\n',
      'var n: LongInt;\nbegin\n    fastScrolling:= true;\n'
      '    // no sounds for the skipped part, and cut whatever is still playing\n'
@@ -292,6 +292,16 @@ begin
     uRender.initModule;
     UpdateLandTexture(0, LAND_WIDTH, 0, LAND_HEIGHT, true);
     HW_Restored:= 0
+end;
+
+// show or hide the team name above every hog (the hog's own name and health stay)
+function HW_TeamTags(show: LongInt): LongInt; cdecl; export;
+begin
+    if show <> 0 then
+        cTagsMask:= cTagsMask or htTeamName
+    else
+        cTagsMask:= cTagsMask and (not htTeamName);
+    HW_TeamTags:= 0
 end;
 
 function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;

@@ -15,7 +15,7 @@ const $ = (id) => document.getElementById(id);
 const el = {
   file: $('file'), stage: $('stage'), drop: $('drop'), overlay: $('overlay'), status: $('status'),
   play: $('play'), restart: $('restart'), back: $('back'), fwd: $('fwd'), prev: $('prevturn'), next: $('nextturn'),
-  speed: $('speed'), volume: $('volume'), music: $('music'), seek: $('seek'), marks: $('marks'), time: $('time'),
+  speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), seek: $('seek'), marks: $('marks'), time: $('time'),
   turns: $('turns'), turncount: $('turncount'), stats: $('stats'), gameinfo: $('gameinfo'),
   games: $('games'), gamecount: $('gamecount'), tabGames: $('tab-games'), tabTurns: $('tab-turns'),
 };
@@ -24,6 +24,7 @@ const S = {
   packs: {},           // loaded data packs by name: { index, blob }
   volume: +(localStorage.getItem('hw-volume') ?? 60),
   music: localStorage.getItem('hw-music') !== '0',
+  teamTags: localStorage.getItem('hw-teamtags') !== '0',
   games: [],           // library records: the server's facts, plus bytes and analysis once loaded
   game: null,          // the open library record
   kf: null,            // keyframes of the running engine instance (keyframes.js)
@@ -114,6 +115,7 @@ async function boot(target = 0) {
     M.FS.writeFile('/demo.hwd', S.demo);
     M.callMain(args);
     M._hwengine_HW_SetVolume(S.volume);
+    applyView(M);
     // keyframes belong to this engine instance: a jump restores one instead of replaying from the start
     S.kf = createKeyframes(M, { interval: KEYFRAME_TICKS, gl: canvas.getContext('webgl') });
     S.M = M;
@@ -200,6 +202,7 @@ function seek(t) {
     try {
       S.kf.restore(from);
       M._hwengine_HW_Restored();
+      applyView(M);   // the keyframe carries the display settings of the moment it was taken
     } catch (e) { console.error(e); return boot(t); }
     if (S.over) setStatus('');
     S.over = false; S.acc = 0;
@@ -249,6 +252,15 @@ el.fwd.onclick = () => seek((S.seekTarget ?? ticksNow()) + 10000);
 el.prev.onclick = () => stepTurn(-1);
 el.next.onclick = () => stepTurn(1);
 el.speed.onchange = () => { S.speed = +el.speed.value; };
+// display settings that live in the engine's memory: set again after a start and after a keyframe restore
+function applyView(M) {
+  try { M._hwengine_HW_TeamTags(S.teamTags ? 1 : 0); } catch (e) { /* engine gone */ }
+}
+el.teamtags.checked = S.teamTags;
+el.teamtags.onchange = () => {
+  S.teamTags = el.teamtags.checked; localStorage.setItem('hw-teamtags', S.teamTags ? '1' : '0');
+  if (S.M) applyView(S.M);
+};
 el.volume.value = S.volume; el.music.checked = S.music;
 el.volume.oninput = () => {
   S.volume = +el.volume.value; localStorage.setItem('hw-volume', S.volume);
