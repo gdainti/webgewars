@@ -5,7 +5,7 @@
 //   HW_Advance(ms)  advance without drawing (used for seeking)
 // The engine cannot run backwards. Seeking back starts a fresh engine instance and fast-forwards it.
 import { parseDemo, hogById, playerLabels } from './hwd.js';
-import { buildTurns, computeStats, gameFacts, ANALYSIS_VERSION } from './analysis.js';
+import { buildTurns, computeStats, gameFacts, healthStory, ANALYSIS_VERSION } from './analysis.js';
 import { ammoName } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
@@ -1328,6 +1328,66 @@ function tableCard(t) {
   return `<div class="card">${html}</div>`;
 }
 
+// ---- the game's story: each team's health over time, with the deaths on it. Click to go there.
+const STORY = { W: 900, H: 250, l: 44, r: 14, t: 12, b: 26 };
+function storyCard(st) {
+  const game = S.game;
+  if (!game || !game.analysis || !S.info) return '';
+  const series = healthStory(game.analysis.events, S.info, st.duration);
+  // the health at the very end is known exactly: the line ends there
+  series.forEach((pts, i) => { pts[pts.length - 1][1] = st.teams[i].health; });
+  const { W, H, l, r, t, b } = STORY;
+  const total = Math.max(st.duration, 1), top = Math.max(...series.map((s) => Math.max(...s.map((p) => p[1]))), 1);
+  const step = [50, 100, 200, 250, 500, 1000, 2000].find((x) => top / x <= 5) || 5000, yMax = Math.ceil(top / step) * step;
+  const x = (tick) => l + (W - l - r) * tick / total, y = (v) => t + (H - t - b) * (1 - v / yMax);
+  S.story = { series, total, yMax };
+  let svg = '';
+  for (let v = 0; v <= yMax; v += step) svg += `<line class="grid" x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  const every = [60, 120, 300, 600, 900, 1800].find((s) => total / 1000 / s <= 9) || 3600;
+  for (let s = 0; s * 1000 <= total; s += every) svg += `<text class="ax" x="${x(s * 1000)}" y="${H - 8}" text-anchor="middle">${fmt(s * 1000)}</text>`;
+  for (const turn of S.turns || []) for (const m of turn.after || []) {
+    svg += `<line class="mark ${m.type}" x1="${x(m.tick)}" x2="${x(m.tick)}" y1="${t}" y2="${H - b}"/><text class="ax" x="${x(m.tick) + 4}" y="${t + (m.type === 'sd' ? 10 : 24)}">${m.type === 'sd' ? 'Sudden Death' : 'Water rises'}</text>`;
+  }
+  series.forEach((pts, i) => {
+    const d = pts.map((p, k) => (k ? `H${x(p[0]).toFixed(1)}V${y(p[1]).toFixed(1)}` : `M${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`)).join('');
+    svg += `<path class="line" d="${d}" stroke="${esc(st.teams[i].color)}"/>`;
+  });
+  // a death sits on its team's line, where the line arrives after it
+  const at = (i, tick) => { const pts = series[i]; let v = pts[0][1]; for (const p of pts) { if (p[0] > tick) break; v = p[1]; } return v; };
+  for (const d of st.deaths) {
+    const i = d.hog >> 4;
+    svg += `<circle class="death" cx="${x(d.tick).toFixed(1)}" cy="${y(at(i, d.tick)).toFixed(1)}" r="4.5" fill="${esc(st.teams[i].color)}"/>`;
+  }
+  svg += `<line class="cross" x1="0" x2="0" y1="${t}" y2="${H - b}" hidden/>`;
+  const legend = st.teams.map((tm) => `<span>${teamLabel(tm)}</span>`).join('') + '<span><i class="deathkey"></i> a hog dies</span>';
+  return `<div class="card wide story"><h3>Team health through the game</h3><div class="legend">${legend}</div>`
+    + `<div class="plot"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Team health over time">${svg}</svg><div class="tip" hidden></div></div>`
+    + '<p class="dim">Starting health less the damage taken; healing is not reported by the engine, so a team that healed reads lower than it was. Click the graph to go to that moment.</p></div>';
+}
+function storyTick(e) {
+  const svg = e.target.closest('.story svg');
+  if (!svg || !S.story) return null;
+  const box = svg.getBoundingClientRect(), { W, l, r } = STORY;
+  const px = (e.clientX - box.left) / box.width * W;
+  return { svg, box, tick: Math.max(0, Math.min(1, (px - l) / (W - l - r))) * S.story.total };
+}
+
+// ---- every death of the game, to watch: a click goes to shortly before the hit that did it
+function killsCard(st) {
+  if (!st.deaths.length) return '';
+  const turnAt = (n) => (S.turns || []).find((t) => t.n === n);
+  const rows = st.deaths.map((d) => {
+    const turn = turnAt(d.turn);
+    const from = Math.max(turn ? turn.tick : 0, (d.hitTick ?? d.tick) - 5000);
+    const own = d.killer >= 0 && (d.killer >> 4) === (d.hog >> 4);
+    const how = d.waterRose ? 'taken by the rising water' : d.drowned ? `drowned with ${d.lost} hp` : d.killer === d.hog ? 'own doing' : own ? 'by its own team' : 'killed';
+    return `<tr><td><a href="#" data-seek="${from}">▶ ${fmt(d.hitTick ?? d.tick)}</a></td><td>#${d.turn}</td><td class="l">${hogLabel(d.hog, true)}</td>`
+      + `<td class="l">${d.killer >= 0 && d.killer !== d.hog ? hogLabel(d.killer, true) : '<span class="dim">–</span>'}</td><td class="l">${how}</td>`
+      + `<td class="l">${d.weapon != null && d.weapon >= 0 && !d.waterRose ? esc(ammoName(d.weapon)) : '<span class="dim">–</span>'}</td></tr>`;
+  });
+  return `<div class="card wide"><h3>Kills — click to watch</h3><div class="scroll"><table><tr><th>Time</th><th>Turn</th><th class="l">Victim</th><th class="l">By</th><th class="l">How</th><th class="l" title="The last weapon used in that turn">Weapon of the turn</th></tr>${rows.join('')}</table></div></div>`;
+}
+
 function renderStats() {
   const st = S.stats;
   const cards = [];
@@ -1356,6 +1416,7 @@ function renderStats() {
     const said = highlights(st);
     if (said.length) cards.push(`<div class="card"><h3>Highlights</h3><ul class="facts">${said.map((x) => `<li>${x}</li>`).join('')}</ul></div>`);
   }
+  cards.push(storyCard(st), killsCard(st));
 
   // --- who hurt whom (teams)
   {
@@ -1419,7 +1480,27 @@ function renderStats() {
   el.stats.innerHTML = cards.join('');
 }
 
+el.stats.addEventListener('mousemove', (e) => {
+  const hit = storyTick(e);
+  const card = el.stats.querySelector('.story');
+  if (!card) return;
+  const tip = card.querySelector('.tip'), cross = card.querySelector('.cross');
+  if (!hit) { tip.hidden = true; cross.setAttribute('hidden', ''); return; }
+  const { W, l, r } = STORY, px = l + (W - l - r) * hit.tick / S.story.total;
+  cross.removeAttribute('hidden'); cross.setAttribute('x1', px); cross.setAttribute('x2', px);
+  const turn = [...(S.turns || [])].reverse().find((t) => t.tick <= hit.tick);
+  const value = (pts) => { let v = pts[0][1]; for (const p of pts) { if (p[0] > hit.tick) break; v = p[1]; } return v; };
+  tip.innerHTML = `<b>${fmt(hit.tick)}</b>${turn && turn.n ? ` <span class="dim">turn #${turn.n}</span>` : ''}`
+    + S.stats.teams.map((t, i) => `<div>${teamLabel(t)} <b>${value(S.story.series[i])}</b></div>`).join('');
+  tip.hidden = false;
+  const plot = card.querySelector('.plot').getBoundingClientRect();
+  const left = e.clientX - plot.left;
+  tip.style.left = (left > plot.width / 2 ? left - tip.offsetWidth - 12 : left + 12) + 'px';
+});
+el.stats.addEventListener('mouseleave', () => { const c = el.stats.querySelector('.story'); if (c) { c.querySelector('.tip').hidden = true; c.querySelector('.cross').setAttribute('hidden', ''); } });
 el.stats.addEventListener('click', (e) => {
+  const hit = storyTick(e);
+  if (hit) { seek(hit.tick); el.stage.scrollIntoView({ block: 'nearest' }); return; }
   const a = e.target.closest('[data-seek]');
   if (a) { e.preventDefault(); seek(+a.dataset.seek); el.stage.scrollIntoView({ block: 'nearest' }); }
 });

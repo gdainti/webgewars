@@ -180,3 +180,14 @@ tr.dead td { opacity: .55; } td.best { color: var(--accent); font-weight: 600; }
 .form.duel i.b { background: #ff9c3a; border-color: #ff9c3a; }
 i.key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 8px; background: var(--accent); } i.key.b { background: #ff9c3a; }
 .awards .award { font-weight: 600; margin-right: 4px; }
+.story .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 6px; font-size: 13px; }
+.story .plot { position: relative; }
+.story svg { display: block; width: 100%; height: auto; cursor: pointer; }
+.story .grid { stroke: var(--line); stroke-width: 1; }
+.story .ax { fill: var(--dim); font-size: 11px; }
+.story .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.story .death { stroke: var(--panel); stroke-width: 2; }
+.story .mark { stroke-width: 1.5; stroke-dasharray: 4 3; } .story .mark.sd { stroke: #ff5d5d; } .story .mark.water { stroke: #4ab8ff; }
+.story .cross { stroke: var(--text); stroke-width: 1; opacity: .5; pointer-events: none; }
+.story .tip { position: absolute; top: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; font-size: 12px; pointer-events: none; white-space: nowrap; z-index: 2; }
+.story .deathkey { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); border: 2px solid var(--panel); outline: 1px solid var(--dim); vertical-align: -1px; }

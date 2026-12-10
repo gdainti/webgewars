@@ -292,3 +292,27 @@ export function gameFacts(st, turns, totalTicks) {
     turnSeconds: played.length ? Math.round(totalTicks / played.length / 1000) : 0,
   };
 }
+
+// Each team's health through the game, for the story graph: a step series per team,
+// [[tick, health of the team's living hogs], …]. Health is the starting health less the damage
+// taken; the engine does not report healing (crates, vampirism), so a healed team reads low.
+export function healthStory(events, info, totalTicks) {
+  const start = new Map(), hp = new Map(), dead = new Set();
+  info.teams.forEach((team, t) => team.hogs.forEach((h, i) => { start.set(t * 16 + i, h.health); hp.set(t * 16 + i, h.health); }));
+  const sum = (t) => { let s = 0; for (const [id, v] of hp) if (teamOf(id) === t && !dead.has(id)) s += v; return s; };
+  const series = info.teams.map((_, t) => [[0, sum(t)]]);
+  const note = (tick, id) => {
+    const s = series[teamOf(id)], v = sum(teamOf(id));
+    if (s[s.length - 1][0] === tick) s[s.length - 1][1] = v; else if (s[s.length - 1][1] !== v) s.push([tick, v]);
+  };
+  const back = (tick, id) => { if (dead.has(id)) { dead.delete(id); hp.set(id, start.get(id)); note(tick, id); } };
+  for (const [tick, kind, a, , c, d] of events) {
+    if (kind === EV.turn || kind === EV.hogSwitch || kind === EV.ammo) { if (hp.has(a)) back(tick, a); continue; }
+    if (kind !== EV.damage || !hp.has(a)) continue;
+    if (d) dead.add(a);
+    else { back(tick, a); hp.set(a, Math.max(0, hp.get(a) - c)); }
+    note(tick, a);
+  }
+  for (const s of series) s.push([totalTicks, s[s.length - 1][1]]);
+  return series;
+}
