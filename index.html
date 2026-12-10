@@ -24,12 +24,14 @@
   #overlay { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
     gap: 14px; background: rgba(8,8,40,.82); z-index: 20; font-size: 18px; text-align: center; white-space: pre-line; }
   #overlay.err { font-size: 13px; }
+  #overlay, #overlay button, #hud, #hud button { cursor: default; }
+  #overlay button, #hud button { cursor: pointer; }
   #hud { position: fixed; top: 8px; left: 8px; z-index: 15; display: none; gap: 6px; }
 </style>
 </head>
 <body>
 <div id="stage"></div>
-<div id="hud"><button class="minor" id="quit" title="Leave the mission">☰ Menu</button></div>
+<div id="hud"><button class="minor" id="quit" title="Pause (Esc)">☰ Menu</button></div>
 <div id="menu">
   <h1>Webgewars</h1>
   <p>Hedgewars in the browser: the original game engine, compiled to WebAssembly. Pick a training mission.</p>
@@ -39,7 +41,7 @@
   <div id="keys">
     <b>← →</b> walk &nbsp;·&nbsp; <b>↑ ↓</b> aim &nbsp;·&nbsp; <b>Space</b> hold to charge, release to fire<br>
     <b>Enter</b> jump &nbsp;·&nbsp; <b>Backspace</b> high jump &nbsp;·&nbsp; <b>right click</b> weapons &nbsp;·&nbsp; <b>1–5</b> timer<br>
-    The first click in the game captures the mouse (it moves the camera); <b>Esc</b> releases it.
+    The game holds the mouse while you play. <b>Esc</b> pauses and frees it; <b>Esc</b> again quits to this menu.
   </div>
   <a href="port.html">the earlier JavaScript port of the training</a>
 </div>

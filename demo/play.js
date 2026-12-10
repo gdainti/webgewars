@@ -14,7 +14,7 @@ const MISSIONS = [
 const $ = (id) => document.getElementById(id);
 const el = { menu: $('menu'), missions: $('missions'), stage: $('stage'), overlay: $('overlay'), hud: $('hud'), quit: $('quit') };
 const packs = {};
-let M = null, over = false;
+let M = null, over = false, paused = false;
 
 for (const [title, script] of MISSIONS) {
   const b = document.createElement('button');
@@ -79,13 +79,13 @@ function frame(now) {
   const dt = Math.min(Math.round(now - last), 100);
   if (dt < 1) return;
   last = now;
-  if (!M || over) return;
+  if (!M || over || paused) return;
   try {
     if (M._hwengine_HW_Frame(M._hwengine_HW_GameState() < HW_STATE.game ? 0 : dt)) {
       over = true;
       document.exitPointerLock?.();
       el.hud.style.display = 'none';
-      overlay('The mission is over.', { buttons: [['Back to the menu', () => location.reload()]] });
+      overlay('The mission is over.', { buttons: [['Back to the menu  (Esc)', toMenu]] });
     }
   } catch (e) {
     fail(e, M.log);
@@ -94,7 +94,33 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // a fresh page is the simplest way to drop an engine instance and everything it holds
-el.quit.onclick = () => location.reload();
+const toMenu = () => location.reload();
+
+// Esc: the game holds the mouse while it is played (the mouse moves the camera and the aim cursor),
+// and the browser gives it back on Esc. That, or Esc with the mouse free, or the Menu button, stops
+// the mission on a pause screen where the cursor is the normal one. Esc there leaves the mission.
+function pause() {
+  if (!M || over || paused) return;
+  paused = true;
+  document.exitPointerLock?.();
+  overlay('Paused', { buttons: [['Continue', resume], ['Quit to the menu  (Esc)', toMenu]] });
+}
+function resume() {
+  if (!paused) return;
+  paused = false;
+  overlay('');
+  last = performance.now();
+  const canvas = document.getElementById('canvas');
+  canvas?.focus();
+  try { canvas?.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* the next click in the game asks again */ }
+}
+el.quit.onclick = pause;
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) pause(); });
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !M) return;
+  if (over || paused) toMenu(); else pause();
+}, true);
+addEventListener('blur', pause);
 
 // for tests and the browser console
-globalThis.webgewars = { get engine() { return M; } };
+globalThis.webgewars = { get engine() { return M; }, get paused() { return paused; } };
