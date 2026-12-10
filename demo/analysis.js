@@ -83,6 +83,10 @@ function victim(turn, id) {
   return v;
 }
 
+// Things a hog uses that hurt nobody by themselves: damage in a turn is put down to the last real
+// weapon used in it, and to one of these (a rope knock, say) only when nothing else was used.
+const PASSIVE = new Set([7, 8, 15, 19, 20, 21, 32, 33, 34, 35, 36, 37, 39, 42, 49, 52, 53, 56]);
+
 // Game statistics.
 //   info        parsed demo (hwd.js)
 //   finalHealth Map hogId -> health at the end of the demo (-1 / missing = dead)
@@ -99,6 +103,7 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
     index: t, name: team.name, label: team.label || team.name, owner: team.owner, color: team.color,
     turns: 0, skips: 0, hitTurns: 0, thinkTicks: 0, dealtEnemy: 0, dealtTeam: 0, taken: 0, kills: 0, teamKills: 0, lost: 0, waterKills: 0, drowned: 0,
     weapons: new Map(), bestTurn: null, eliminated: null, alive: 0, health: 0,
+    arsenal: [],   // per weapon: { type, uses, damage, kills, hits }, see below
   }));
   // damage[attackerTeam][victimTeam], kills likewise; index nTeams = nobody (environment)
   const mk = () => Array.from({ length: nTeams + 1 }, () => new Array(nTeams).fill(0));
@@ -116,6 +121,12 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
     return p;
   };
   const deaths = [];
+  // What each weapon did: enemy damage and kills in a turn go to the weapon last used in it, so a
+  // mine laid earlier or a fall counts for whatever was used in the turn it happened in. -1: nothing used.
+  const arsenal = teams.map(() => new Map());
+  const armed = (team, type) => { let w = arsenal[team].get(type); if (!w) { w = { type, uses: 0, damage: 0, kills: 0, hits: 0, turn: -1 }; arsenal[team].set(type, w); } return w; };
+  let lastWeapon = -1, lastAny = -1;
+  const lastHit = new Map();   // hog -> tick it was last hurt
 
   let turnIdx = -1;
   const turnOf = (tick) => { while (turnIdx + 1 < turns.length && turns[turnIdx + 1].tick <= tick) turnIdx++; return turns[turnIdx] || null; };
@@ -124,6 +135,8 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
   const revive = (h) => { if (h && h.death) { h.deaths.push(h.death); h.death = null; h.revived++; } };
 
   for (const [tick, kind, a, b, c, d] of events) {
+    if (kind === EV.turn) { lastWeapon = lastAny = -1; }
+    if (kind === EV.ammo && b !== AM_SKIP) { lastAny = b; if (!PASSIVE.has(b)) lastWeapon = b; }
     if (kind === EV.turn || kind === EV.hogSwitch || kind === EV.ammo) { revive(hogs.get(a)); continue; }
     if (kind !== EV.damage) continue;
     const vic = hogs.get(a);
@@ -137,6 +150,10 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
     const drowned = Boolean(d & DROWNED), waterRose = Boolean(d & WATER_ROSE);
     const att = waterRose ? null : (drowned && turnNow && hogs.get(turnNow.hogs[turnNow.hogs.length - 1])) || hogs.get(b) || null;
     const row = att ? att.team : nTeams;
+    const usedNow = lastWeapon >= 0 ? lastWeapon : lastAny;
+    // only what the team on turn does to others is put down to its weapon
+    const byWeapon = att && att.team !== vic.team && turnNow && teamOf(turnNow.hog) === att.team ? armed(att.team, usedNow) : null;
+    if (!d) lastHit.set(vic.id, tick);
     if (att && c > 0 && !d) {
       const ak = tn + ':' + att.team + ':' + vic.team;
       if (!attackSeen.has(ak)) { attackSeen.add(ak); attacks[att.team][vic.team]++; }
@@ -153,11 +170,16 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
         if (att.id === vic.id) att.dealtSelf += c;
         else if (att.team === vic.team) { att.dealtTeam += c; }
         else { att.dealtEnemy += c; }
+        if (byWeapon) { byWeapon.damage += c; if (byWeapon.turn !== tn) { byWeapon.turn = tn; byWeapon.hits++; } }
         if (att.team === vic.team) teams[att.team].dealtTeam += c; else teams[att.team].dealtEnemy += c;
       }
     } else if (!vic.death) {
       vic.death = { tick, turn: tn, killer: att ? att.id : -1, drowned, waterRose, lost: drowned ? c : 0 };
-      deaths.push({ tick, turn: vic.death.turn, hog: vic.id, killer: vic.death.killer, drowned, waterRose, lost: vic.death.lost });
+      // hitTick: when the hog was last hurt in this turn (the moment to watch), weapon: what was used
+      const hit = lastHit.get(vic.id);
+      deaths.push({ tick, turn: vic.death.turn, hog: vic.id, killer: vic.death.killer, drowned, waterRose, lost: vic.death.lost,
+        hitTick: turnNow && hit != null && hit >= turnNow.tick ? hit : tick, weapon: waterRose ? -1 : usedNow });
+      if (byWeapon) byWeapon.kills++;
       // waterKills: enemies drowned; drowned: the health they still had, which no damage figure holds
       if (drowned && att && att.team !== vic.team) { att.waterKills++; att.drowned += c; teams[att.team].waterKills++; teams[att.team].drowned += c; }
       kills[row][vic.team]++;
@@ -186,6 +208,11 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
     if (dealt > 0) t.hitTurns++;
     t.thinkTicks += Math.max(0, (turn.endTick ?? totalTicks) - turn.tick);
     if (dealt > 0 && (!t.bestTurn || dealt > t.bestTurn.damage)) t.bestTurn = { n: turn.n, tick: turn.tick, hog: turn.hog, damage: dealt, kills: killed };
+  }
+  for (const t of teams) {
+    for (const [type, uses] of t.weapons) armed(t.index, type).uses = uses;
+    t.arsenal = [...arsenal[t.index].values()].map(({ type, uses, damage: dmg, kills: k, hits }) => ({ type, uses, damage: dmg, kills: k, hits }))
+      .sort((x, y) => y.damage - x.damage || y.uses - x.uses);
   }
 
   // the health query at the end of the demo is the authority on who is alive

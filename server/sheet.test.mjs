@@ -162,7 +162,7 @@ test('performance adds the games up per player and keeps the records', () => {
     team('NotToday', { hogList: [hog('Sniper')], dealtTo: [200, 0, 100], killed: [2, 0, 1] })] } }];
   const q = performance(g2, ['gdainti', 'NotToday']).players[0];
   assert.deepEqual(q.roles.map((r) => [r.role, r.dealt, r.survived]), [['Sniper', 300, 1], ['Soldier', 100, 0]]);
-  assert.deepEqual(q.versus, [{ player: 'NotToday', games: 1, dealt: 350, taken: 200, kills: 3, lost: 2 }]);
+  assert.deepEqual(q.versus, [{ player: 'NotToday', games: 1, dealt: 350, taken: 200, kills: 3, lost: 2, wins: 1, losses: 0, ahead: 0, behind: 0 }]);
 });
 
 test('a season counts the games not played yet', () => {

@@ -177,3 +177,6 @@ tr.dead td { opacity: .55; } td.best { color: var(--accent); font-weight: 600; }
 
 @media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 40vh; }
   #right { border-left: 0; border-top: 1px solid var(--line); } }
+.form.duel i.b { background: #ff9c3a; border-color: #ff9c3a; }
+i.key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 8px; background: var(--accent); } i.key.b { background: #ff9c3a; }
+.awards .award { font-weight: 600; margin-right: 4px; }

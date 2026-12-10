@@ -315,7 +315,9 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
             const d = game.demo && byId.get(game.demo)?.digest;
             if (!d) continue;
             game.turns = d.turns; game.ticks = d.ticks;
-            game.stats = d.teams.map((t) => ({ owner: t.owner, dealt: t.dealt, kills: t.kills, lost: t.lost, taken: t.taken }));
+            game.winnerTeam = d.winner;
+            game.stats = d.teams.map((t) => ({ owner: t.owner, dealt: t.dealt, kills: t.kills, lost: t.lost, taken: t.taken, waterKills: t.waterKills, place: t.place,
+              dealtTo: t.dealtTo.slice(0, d.teams.length), killed: t.killed.slice(0, d.teams.length) }));
           }
         }
       }

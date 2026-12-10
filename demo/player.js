@@ -9,7 +9,7 @@ import { buildTurns, computeStats, gameFacts, ANALYSIS_VERSION } from './analysi
 import { ammoName } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
-import { renderSeasons, renderPlayer, renderSeasonRecap } from './seasons.js';
+import { renderSeasons, renderPlayer, renderSeasonRecap, renderRivalry } from './seasons.js';
 import { listGames, deleteGame, dateFromName } from './store.js';
 
 const W = 1280, H = 720;
@@ -848,8 +848,8 @@ const seasonsEl = $('seasons'), seasonsBody = $('seasons-body'), seasonsBtn = $(
 let seasonsShown = { kind: 'all', id: null };
 function paintSeasons() {
   const v = S.seasons, k = seasonsShown;
-  seasonsBody.innerHTML = !v ? renderSeasons(v) : k.kind === 'player' ? renderPlayer(v, k.id) : k.kind === 'season' ? renderSeasonRecap(v, k.id) : renderSeasons(v);
-  $('seasons-title').textContent = k.kind === 'player' ? 'Player' : k.kind === 'season' ? 'Season recap' : 'Seasons';
+  seasonsBody.innerHTML = !v ? renderSeasons(v) : k.kind === 'player' ? renderPlayer(v, k.id) : k.kind === 'season' ? renderSeasonRecap(v, k.id) : k.kind === 'rivalry' ? renderRivalry(v, k.id) : renderSeasons(v);
+  $('seasons-title').textContent = k.kind === 'player' ? 'Player' : k.kind === 'season' ? 'Season recap' : k.kind === 'rivalry' ? 'Rivalry' : 'Seasons';
 }
 async function loadSeasons() {
   try { S.seasons = await api('seasons'); } catch (e) { console.error(e); S.seasons = null; }
@@ -872,10 +872,10 @@ $('seasons-close').onclick = () => showSeasons(false);
 seasonsBody.addEventListener('click', (e) => {
   const say = e.target.closest('[data-comment]');
   if (say) { const row = say.closest('tr').nextElementSibling; row.hidden = !row.hidden; return; }
-  const nav = e.target.closest('[data-player], [data-season], [data-all]');
+  const nav = e.target.closest('[data-player], [data-season], [data-rivalry], [data-all]');
   if (nav) {
     e.preventDefault();
-    return showSeasons(true, nav.dataset.player ? { kind: 'player', id: nav.dataset.player } : nav.dataset.season ? { kind: 'season', id: nav.dataset.season } : { kind: 'all', id: null });
+    return showSeasons(true, nav.dataset.player ? { kind: 'player', id: nav.dataset.player } : nav.dataset.rivalry ? { kind: 'rivalry', id: nav.dataset.rivalry } : nav.dataset.season ? { kind: 'season', id: nav.dataset.season } : { kind: 'all', id: null });
   }
   const link = e.target.closest('[data-demo]');
   if (!link) return;
@@ -970,6 +970,7 @@ async function followLink() {
   if (location.hash === '#seasons') { showSeasons(true, { kind: 'all', id: null }); return true; }
   if (h.get('player')) { showSeasons(true, { kind: 'player', id: h.get('player') }); return true; }
   if (h.get('season')) { showSeasons(true, { kind: 'season', id: h.get('season') }); return true; }
+  if (h.get('rivalry')) { showSeasons(true, { kind: 'rivalry', id: h.get('rivalry') }); return true; }
   const id = h.get('g');
   if (!id || !/^[0-9a-f]{12,64}$/.test(id)) return false;
   const game = S.games.find((g) => g.id.startsWith(id));

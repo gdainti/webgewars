@@ -99,6 +99,10 @@ function seasonBlock(v, s, open) {
   return html + '</details>';
 }
 
+const card = (title, body, wide = false) => `<div class="card${wide ? ' wide' : ''}"><h3>${title}</h3>${body}</div>`;
+const tbl = (head, rows) => `<div class="scroll"><table><tr>${head}</tr>${rows.join('')}</table></div>`;
+const num = (x, d = 0) => (Number.isFinite(x) ? x.toFixed(d) : '–');
+const back = '<p class="crumbs"><a href="#seasons" data-all>← All seasons</a></p>';
 const mmss = (ticks) => { const s = Math.round(ticks / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 // a link that opens the game, at a moment of it when the record has one
 const watch = (r, text) => `<a href="#" data-demo="${esc(r.demo)}"${r.tick != null ? ` data-tick="${r.tick}"` : ''} title="Watch">${text} ▶</a>`;
@@ -162,6 +166,193 @@ function performanceCards(perf, title, note) {
   return cards;
 }
 
+// ---- weapons: what each one did, over the games with a demo
+
+const perUse = (w) => (w.uses ? w.damage / w.uses : 0);
+/** every weapon over all players: [{ type, uses, damage, kills, hits, best: { player, perUse } }] */
+function weaponsOverall(perf) {
+  const all = new Map();
+  for (const p of perf.players) for (const w of p.arsenal || []) {
+    let x = all.get(w.type);
+    if (!x) { x = { type: w.type, uses: 0, damage: 0, kills: 0, hits: 0, best: null, most: null }; all.set(w.type, x); }
+    x.uses += w.uses; x.damage += w.damage; x.kills += w.kills; x.hits += w.hits;
+    if (w.uses >= 5 && (!x.best || perUse(w) > x.best.perUse)) x.best = { player: p.player, perUse: perUse(w) };
+    if (!x.most || w.uses > x.most.uses) x.most = { player: p.player, uses: w.uses };
+  }
+  return [...all.values()].filter((w) => w.uses >= 3 && w.damage > 0).sort((a, b) => b.damage - a.damage);
+}
+const weaponNote = '<p class="dim">Damage and kills of a turn are put down to the last weapon used in it, so a mine laid earlier or a fall counts for the weapon of the turn it happened in. Hit: share of uses in a turn that hurt an enemy.</p>';
+function weaponsCard(perf) {
+  if (!perf || !perf.games) return [];
+  const W = weaponsOverall(perf);
+  if (!W.length) return [];
+  const maxPer = Math.max(...W.filter((w) => w.uses >= 10).map(perUse), 0), maxK = Math.max(...W.map((w) => w.kills));
+  return [card('Weapons — what works', tbl('<th class="l">Weapon</th><th>Used</th><th>Damage</th><th title="Damage per use">Dmg / use</th><th title="Share of uses in a turn that hurt an enemy">Hit</th><th>Kills</th><th title="Uses per kill">Uses / kill</th><th class="l" title="Most damage per use, among players who used it 5 times or more">Best with it</th><th class="l">Uses it most</th>',
+    W.slice(0, 24).map((w) => `<tr><td class="l">${esc(ammoName(w.type))}</td><td>${w.uses}</td><td>${w.damage}</td><td${w.uses >= 10 && perUse(w) === maxPer ? ' class="best"' : ''}>${num(perUse(w), 1)}</td><td>${pct(Math.min(1, w.hits / w.uses))}</td>`
+      + `<td${w.kills === maxK && maxK ? ' class="best"' : ''}>${w.kills || '<span class="dim">·</span>'}</td><td>${w.kills ? num(w.uses / w.kills, 1) : '–'}</td>`
+      + `<td class="l">${w.best ? `${pl(w.best.player)} <span class="dim">${num(w.best.perUse, 1)}</span>` : '<span class="dim">–</span>'}</td><td class="l">${w.most ? `${esc(w.most.player)} <span class="dim">${w.most.uses}</span>` : ''}</td></tr>`))
+    + weaponNote, true)];
+}
+function playerWeaponsCard(perf, me) {
+  const mine = (me.arsenal || []).filter((w) => w.uses >= 2);
+  if (!mine.length) return [];
+  const all = new Map(weaponsOverall(perf).map((w) => [w.type, w]));
+  const rest = (w) => { const a = all.get(w.type); const uses = a ? a.uses - w.uses : 0; return uses >= 3 ? (a.damage - w.damage) / uses : null; };
+  return [card('Weapons', tbl('<th class="l">Weapon</th><th>Used</th><th>Damage</th><th>Dmg / use</th><th title="The other players\' damage per use of the same weapon">The others</th><th>Hit</th><th>Kills</th>',
+    mine.slice(0, 20).map((w) => { const o = rest(w); return `<tr><td class="l">${esc(ammoName(w.type))}</td><td>${w.uses}</td><td>${w.damage}</td><td${o != null && w.uses >= 5 && perUse(w) > o ? ' class="best"' : ''}>${num(perUse(w), 1)}</td>`
+      + `<td class="dim">${o != null ? num(o, 1) : '–'}</td><td>${pct(Math.min(1, w.hits / w.uses))}</td><td>${w.kills || '<span class="dim">·</span>'}</td></tr>`; }))
+    + weaponNote, true)];
+}
+
+// ---- specialists compared: every hog name (in The Specialists, its role) over all players
+
+function specialistsCard(perf) {
+  if (!perf || !perf.games) return [];
+  const all = new Map();
+  for (const p of perf.players) for (const r of p.roles || []) {
+    let x = all.get(r.role);
+    if (!x) { x = { role: r.role, games: 0, turns: 0, dealt: 0, kills: 0, waterKills: 0, taken: 0, deaths: 0, survived: 0, teamWon: 0, best: null, players: 0 }; all.set(r.role, x); }
+    for (const k of ['games', 'turns', 'dealt', 'kills', 'waterKills', 'taken', 'deaths', 'survived', 'teamWon']) x[k] += r[k] || 0;
+    x.players++;
+    if (r.games >= 3 && (!x.best || r.dealt / r.games > x.best.value)) x.best = { player: p.player, value: r.dealt / r.games };
+  }
+  // a role is a name several players field; a hog only one team ever had is not a role to compare
+  const R = [...all.values()].filter((r) => r.players > 1 && r.games >= 4).sort((a, b) => b.dealt / b.games - a.dealt / a.games);
+  if (R.length < 2) return [];
+  const top = (f) => Math.max(...R.map(f));
+  const mD = top((r) => r.dealt / r.games), mK = top((r) => r.kills / r.games), mS = top((r) => r.survived / r.games), mT = top((r) => (r.turns ? r.dealt / r.turns : 0)), mW = top((r) => r.waterKills);
+  const b = (v, m) => (v === m && m > 0 ? ' class="best"' : '');
+  return [card('Specialists compared', tbl('<th class="l">Specialist</th><th>Games</th><th>Dmg / game</th><th>Dmg / turn</th><th>Kills / game</th><th title="Enemies put in the water">Drowned</th><th>Taken / game</th><th title="Alive at the end of the game">Survived</th><th title="Share of its games that its team won">Team won</th><th class="l" title="Most damage per game with it, 3 games or more">Best with it</th>',
+    R.map((r) => `<tr><td class="l"><b>${esc(r.role)}</b></td><td>${r.games}</td><td${b(r.dealt / r.games, mD)}>${num(r.dealt / r.games)}</td><td${b(r.turns ? r.dealt / r.turns : 0, mT)}>${r.turns ? num(r.dealt / r.turns, 1) : '–'}</td>`
+      + `<td${b(r.kills / r.games, mK)}>${num(r.kills / r.games, 2)}</td><td${b(r.waterKills, mW)}>${r.waterKills || '<span class="dim">·</span>'}</td><td>${num(r.taken / r.games)}</td><td${b(r.survived / r.games, mS)}>${pct(r.survived / r.games)}</td><td>${pct(r.teamWon / r.games)}</td>`
+      + `<td class="l">${r.best ? `${pl(r.best.player)} <span class="dim">${num(r.best.value)}</span>` : '<span class="dim">–</span>'}</td></tr>`))
+    + '<p class="dim">Every hog by its name, over all players and the games with a demo: in The Specialists the name is the role.</p>', true)];
+}
+
+// ---- awards: who stood out, from a set of games' numbers
+
+function awards(perf) {
+  if (!perf || !perf.games || perf.players.length < 2) return [];
+  const P = perf.players, out = [];
+  const give = (icon, title, value, show, { lower = false, min = 0 } = {}) => {
+    const vals = P.map(value), bestV = lower ? Math.min(...vals) : Math.max(...vals);
+    if (!Number.isFinite(bestV) || (!lower && bestV <= min) || vals.every((x) => x === bestV)) return;
+    out.push(`<li><span class="award">${icon} ${title}</span> ${P.filter((_, i) => vals[i] === bestV).map((p) => pl(p.player)).join(' and ')} <span class="dim">— ${show(bestV)}</span></li>`);
+  };
+  give('🔪', 'The Butcher', (p) => p.damagePerGame, (x) => `${num(x)} damage a game`);
+  give('💀', 'The Executioner', (p) => p.killsPerGame, (x) => `${num(x, 1)} kills a game`);
+  give('🌊', 'The Drowner', (p) => p.waterKills || 0, (x) => `${plural(x, 'enemy', 'enemies')} put in the water`);
+  give('🎯', 'Sharpshooter', (p) => p.hitRate, (x) => `${pct(x)} of turns hurt an enemy`);
+  give('🛡️', 'Hard to hit', (p) => p.takenPerGame, (x) => `${num(x)} damage taken a game`, { lower: true });
+  give('🩸', 'First blood', (p) => p.firstBloods, (x) => plural(x, 'first kill'));
+  give('🏃', 'Front runner', (p) => p.leadShare, (x) => `ahead in damage for ${pct(x)} of a game`);
+  give('⚡', 'Quick draw', (p) => p.secondsPerTurn, (x) => `${num(x)} s a turn`, { lower: true });
+  give('🤔', 'The Thinker', (p) => p.secondsPerTurn, (x) => `${num(x)} s a turn`);
+  give('🤝', 'Friendly fire', (p) => p.ownDamagePerGame, (x) => `${num(x)} damage to the own team a game`);
+  give('🕊️', 'The Pacifist', (p) => p.skips, (x) => plural(x, 'turn') + ' skipped');
+  const R = perf.records || {};
+  if (R.biggestTurn) out.push(`<li><span class="award">💥 Turn of the season</span> ${pl(R.biggestTurn.player)} <span class="dim">— ${R.biggestTurn.value} damage with the ${esc(R.biggestTurn.hogName)},</span> ${watch(R.biggestTurn, `turn #${R.biggestTurn.n}, ${where(R.biggestTurn)}`)}</li>`);
+  if (R.winFromBehind) out.push(`<li><span class="award">🎲 Least likely win</span> ${pl(R.winFromBehind.player)} <span class="dim">— won after leading for ${pct(R.winFromBehind.value)} of the turns,</span> ${watch(R.winFromBehind, where(R.winFromBehind))}</li>`);
+  for (const p of P) {
+    const w = (p.arsenal || []).find((x) => x.damage > 0);
+    if (w) out.push(`<li><span class="award">🧰 ${esc(p.player)}'s weapon</span> ${esc(ammoName(w.type))} <span class="dim">— ${w.damage} damage in ${plural(w.uses, 'use')}, ${plural(w.kills, 'kill')}</span></li>`);
+  }
+  return out;
+}
+function awardsCard(perf, title) {
+  const list = awards(perf);
+  return list.length ? [`<div class="card wide"><h3>${title}</h3><ul class="facts two awards">${list.map((x) => x).join('')}</ul></div>`] : [];
+}
+
+// ---- rivalry: two players against each other
+
+const rivalryLink = (a, b, text) => `<a href="#rivalry=${encodeURIComponent(a + ',' + b)}" data-rivalry="${esc(a + ',' + b)}">${text}</a>`;
+function rivalriesCard(v) {
+  const P = v.allTime.map((x) => x.player).filter((p) => v.allTime.find((x) => x.player === p).wins > 0);
+  if (P.length < 2) return [];
+  const rows = [];
+  for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+    const a = v.allTime.find((x) => x.player === P[i]), b = v.allTime.find((x) => x.player === P[j]);
+    const vs = v.performance && (v.performance.players.find((x) => x.player === P[i]) || {}).versus;
+    const x = vs && vs.find((y) => y.player === P[j]);
+    rows.push(`<tr><td class="l">${rivalryLink(P[i], P[j], `<b>${esc(P[i])}</b> – <b>${esc(P[j])}</b>`)}</td><td>${a.wins} : ${b.wins}</td><td>${a.seasonsWon} : ${b.seasonsWon}</td>`
+      + `<td>${x ? `${x.dealt} : ${x.taken}` : '<span class="dim">·</span>'}</td><td>${x ? `${x.kills} : ${x.lost}` : '<span class="dim">·</span>'}</td><td class="l">${rivalryLink(P[i], P[j], 'Open →')}</td></tr>`);
+  }
+  return [card('Rivalries', tbl('<th class="l">Pair</th><th>Wins</th><th>Seasons won</th><th title="Damage to each other\'s hogs, from the demos">Damage</th><th title="Each other\'s hogs killed, from the demos">Kills</th><th></th>', rows))];
+}
+
+export function renderRivalry(v, id) {
+  const [na, nb] = String(id || '').split(',');
+  const A = v && v.allTime.find((x) => norm(x.player) === norm(na)), B = v && v.allTime.find((x) => norm(x.player) === norm(nb));
+  if (!A || !B || A === B) return back + '<p class="dim pad">No such pair of players in the games table.</p>';
+  const ia = v.players.indexOf(A.player), ib = v.players.indexOf(B.player), cards = [];
+  const two = (x, y, lower = false) => `<td${(lower ? x < y : x > y) ? ' class="best"' : ''}>${x}</td><td${(lower ? y < x : y > x) ? ' class="best"' : ''}>${y}</td>`;
+  const hd = `<th>${esc(A.player)}</th><th>${esc(B.player)}</th>`;
+
+  // the table: wins, seasons, maps
+  const seasons = v.seasons.filter((s) => s.games.length || s.untracked);
+  const placeOf = (s, name) => (s.standings.find((x) => x.player === name) || {}).place;
+  const winsOf = (s, name) => (s.standings.find((x) => x.player === name) || {}).wins || 0;
+  const done = seasons.filter((s) => s.over);
+  const above = done.filter((s) => placeOf(s, A.player) < placeOf(s, B.player)).length, below = done.filter((s) => placeOf(s, A.player) > placeOf(s, B.player)).length;
+  // the games one of the two won, in order: runs and the latest form between them
+  const duel = v.seasons.flatMap((s) => s.games).filter((g) => g.winner === A.player || g.winner === B.player).map((g) => g.winner === A.player);
+  let runA = 0, runB = 0, cur = 0, last = null;
+  for (const w of duel) { cur = w === last ? cur + 1 : 1; last = w; if (w) runA = Math.max(runA, cur); else runB = Math.max(runB, cur); }
+  let head = `<p class="big">${pl(A.player)} ${A.wins} : ${B.wins} ${pl(B.player)}</p><p class="dim">Games won, all seasons. ${A.wins === B.wins ? 'Level.' : `${esc(A.wins > B.wins ? A.player : B.player)} is ${Math.abs(A.wins - B.wins)} ahead.`}</p>`;
+  head += tbl(`<th class="l"></th>${hd}`, [
+    `<tr><td class="l">Games won</td>${two(A.wins, B.wins)}</tr>`,
+    `<tr><td class="l">Seasons won</td>${two(A.seasonsWon, B.seasonsWon)}</tr>`,
+    `<tr><td class="l" title="Finished seasons in which one placed above the other">Seasons finished above the other</td>${two(above, below)}</tr>`,
+    `<tr><td class="l" title="Wins in a row, counting only the games one of the two won">Longest run against the other</td>${two(runA, runB)}</tr>`,
+    `<tr><td class="l">Best run of wins</td>${two(A.bestStreak, B.bestStreak)}</tr>`,
+  ]);
+  if (duel.length) head += `<p class="dim">The last ${Math.min(20, duel.length)} games one of them won, oldest first:</p><p class="form duel">${duel.slice(-20).map((w) => `<i class="${w ? 'w' : 'b'}" title="${esc(w ? A.player : B.player)}"></i>`).join('')}</p><p class="dim"><i class="key w"></i> ${esc(A.player)} <i class="key b"></i> ${esc(B.player)}</p>`;
+  cards.push(card(`${esc(A.player)} against ${esc(B.player)}`, head));
+
+  cards.push(card('Season by season', tbl(`<th class="l">Season</th><th>Games</th>${hd}<th class="l">Ahead</th>`,
+    [...seasons].reverse().map((s) => { const x = winsOf(s, A.player), y = winsOf(s, B.player);
+      return `<tr><td class="l"><a href="#season=${s.number}" data-season="${s.number}">Season ${s.number}</a></td><td>${s.games.length || s.untracked}</td>${two(x, y)}<td class="l">${x === y ? '<span class="dim">level</span>' : esc(x > y ? A.player : B.player)}${!s.over && (s.games.length) ? ' <span class="dim">(running)</span>' : ''}</td></tr>`; }))));
+
+  const maps = v.themes.filter((t) => t.wins[ia] || t.wins[ib]).map((t) => ({ t, d: t.wins[ia] - t.wins[ib] })).sort((x, y) => y.d - x.d || y.t.games - x.t.games);
+  cards.push(card('Maps', tbl(`<th class="l">Map</th><th>Games</th>${hd}`, maps.map((m) => `<tr><td class="l">${theme(m.t.theme)}</td><td>${m.t.games}</td>${two(m.t.wins[ia], m.t.wins[ib])}</tr>`))));
+
+  // the demos: what their hogs did to each other
+  const perf = v.performance, pa = perf && perf.players.find((x) => x.player === A.player), pb = perf && perf.players.find((x) => x.player === B.player);
+  const x = pa && pa.versus.find((y) => y.player === B.player);
+  if (x && x.games) {
+    cards.push(card('Hog against hog', `<p class="dim">From ${plural(x.games, 'game')} with a demo in which both played.</p>` + tbl(`<th class="l"></th>${hd}`, [
+      `<tr><td class="l">Won of those games</td>${two(x.wins, x.losses)}</tr>`,
+      `<tr><td class="l" title="Games in which one lasted longer than the other">Outlasted the other</td>${two(x.ahead, x.behind)}</tr>`,
+      `<tr><td class="l">Damage to the other's hogs</td>${two(x.dealt, x.taken)}</tr>`,
+      `<tr><td class="l">Per game</td>${two(Math.round(x.dealt / x.games), Math.round(x.taken / x.games))}</tr>`,
+      `<tr><td class="l">The other's hogs killed</td>${two(x.kills, x.lost)}</tr>`,
+      `<tr><td class="l">Damage per game overall</td>${two(Math.round(pa.damagePerGame), Math.round(pb.damagePerGame))}</tr>`,
+      `<tr><td class="l">Hit rate</td>${two(pct(pa.hitRate), pct(pb.hitRate)).replace(/ class="best"/g, '')}</tr>`,
+    ])));
+    // game by game, newest first
+    const rows = [];
+    let worstA = null, worstB = null;
+    for (const s of [...v.seasons].reverse()) for (const g of [...s.games].reverse()) {
+      if (!g.stats) continue;
+      const i = g.stats.findIndex((t) => norm(t.owner) === norm(A.player)), j = g.stats.findIndex((t) => norm(t.owner) === norm(B.player));
+      if (i < 0 || j < 0 || !g.stats[i].dealtTo) continue;
+      const ab = g.stats[i].dealtTo[j] || 0, ba = g.stats[j].dealtTo[i] || 0, ka = g.stats[i].killed[j] || 0, kb = g.stats[j].killed[i] || 0;
+      if (!worstA || ab > worstA.value) worstA = { value: ab, demo: g.demo, day: g.day, theme: g.theme };
+      if (!worstB || ba > worstB.value) worstB = { value: ba, demo: g.demo, day: g.day, theme: g.theme };
+      rows.push(`<tr><td class="l">${day(g.day)}</td><td class="l"><a href="#season=${s.number}" data-season="${s.number}">S${s.number}</a> #${g.n}</td><td class="l">${theme(g.theme)}</td><td class="l">${g.winner ? esc(g.winner) : '<span class="dim">no winner</span>'}</td>`
+        + `${two(ab, ba)}${two(ka, kb)}<td>${g.stats[i].place || ''} · ${g.stats[j].place || ''}</td><td class="acts">${g.demo ? `<button data-demo="${esc(g.demo)}">▶ watch</button>` : ''}</td></tr>`);
+    }
+    if (rows.length) {
+      let extra = '';
+      if (worstA && worstA.value) extra += `<p><b>${esc(A.player)}'s hardest game on ${esc(B.player)}:</b> ${worstA.value} damage — ${watch(worstA, where(worstA))}</p>`;
+      if (worstB && worstB.value) extra += `<p><b>${esc(B.player)}'s hardest game on ${esc(A.player)}:</b> ${worstB.value} damage — ${watch(worstB, where(worstB))}</p>`;
+      cards.push(card(`Game by game${rows.length > 40 ? ' — the last 40' : ''}`, extra + tbl(`<th class="l">Date</th><th class="l">Season</th><th class="l">Map</th><th class="l">Winner</th><th title="Damage to the other's hogs">${esc(A.player)} dmg</th><th>${esc(B.player)} dmg</th><th title="The other's hogs killed">${esc(A.player)} kills</th><th>${esc(B.player)} kills</th><th title="Finishing places of the two">Places</th><th></th>`, rows.slice(0, 40)), true));
+    }
+  } else cards.push(card('Hog against hog', '<p class="dim">No game with a demo in which both played.</p>'));
+  return back + cards.join('');
+}
+
 export function renderSeasons(v) {
   if (!v) return '<p class="dim pad">There is no games table to show.</p>';
   const P = v.players;
@@ -202,6 +393,7 @@ export function renderSeasons(v) {
   const all = v.performance, now = v.seasonPerformance;
   cards.push(...performanceCards(all, 'How they play — all demos', `From the ${plural(all ? all.games : 0, 'game')} of the table whose demo is stored here and analyzed. Add more demos to widen it.`));
   if (now && now.games && all && now.games < all.games) cards.push(...performanceCards(now, `How they play — season ${now.season}`, `From the ${plural(now.games, 'game')} of season ${now.season} with a demo.`));
+  cards.push(...rivalriesCard(v), ...specialistsCard(all), ...weaponsCard(all));
 
   const seasons = [...v.seasons].reverse();
   const current = seasons.find((s) => s.games.length) || seasons[0];
@@ -209,10 +401,6 @@ export function renderSeasons(v) {
   return cards.join('');
 }
 
-const back = '<p class="crumbs"><a href="#seasons" data-all>← All seasons</a></p>';
-const card = (title, body, wide = false) => `<div class="card${wide ? ' wide' : ''}"><h3>${title}</h3>${body}</div>`;
-const tbl = (head, rows) => `<div class="scroll"><table><tr>${head}</tr>${rows.join('')}</table></div>`;
-const num = (x, d = 0) => (Number.isFinite(x) ? x.toFixed(d) : '–');
 
 /** one player's page: the table's history, and how they play in the stored demos */
 export function renderPlayer(v, name) {
@@ -270,14 +458,15 @@ export function renderPlayer(v, name) {
         + '<p class="dim">Each hog by its name: in The Specialists that is its role. Survived: alive at the end of the game.</p>'));
     }
     if (me.versus.length) {
-      cards.push(card('Head to head', tbl('<th class="l">Against</th><th>Games</th><th>Dmg dealt</th><th>Dmg taken</th><th>Balance</th><th>Killed</th><th>Lost to</th>',
-        me.versus.map((x) => `<tr><td class="l">${pl(x.player)}</td><td>${x.games}</td><td>${x.dealt}</td><td>${x.taken}</td><td${x.dealt > x.taken ? ' class="best"' : ''}>${x.dealt - x.taken > 0 ? '+' : ''}${x.dealt - x.taken}</td><td>${x.kills}</td><td>${x.lost}</td></tr>`))
+      cards.push(card('Head to head', tbl('<th class="l">Against</th><th>Games</th><th>Dmg dealt</th><th>Dmg taken</th><th>Balance</th><th>Killed</th><th>Lost to</th><th></th>',
+        me.versus.map((x) => `<tr><td class="l">${pl(x.player)}</td><td>${x.games}</td><td>${x.dealt}</td><td>${x.taken}</td><td${x.dealt > x.taken ? ' class="best"' : ''}>${x.dealt - x.taken > 0 ? '+' : ''}${x.dealt - x.taken}</td><td>${x.kills}</td><td>${x.lost}</td><td class="l">${rivalryLink(p.player, x.player, 'Rivalry →')}</td></tr>`))
         + '<p class="dim">Damage and kills between the two players\' hogs, over the games with a demo.</p>'));
     }
     let extra = `<p><b>Uses most:</b> ${me.weapons.map(([t, n]) => `${esc(ammoName(t))} ${n}`).join(', ')}</p>`;
     if (me.best) extra += `<p><b>Best turn:</b> ${me.best.damage} damage with the ${esc(me.best.hogName)} — ${watch(me.best, `turn #${me.best.n}, ${where(me.best)}`)}</p>`;
     if (me.bestGame) extra += `<p><b>Best game:</b> ${me.bestGame.damage} damage, ${plural(me.bestGame.kills, 'kill')} — ${watch(me.bestGame, where(me.bestGame))}</p>`;
-    cards.push(card('Weapons and records', extra));
+    cards.push(card('Records', extra));
+    cards.push(...playerWeaponsCard(perf, me));
   }
 
   // every game of the table, newest first, with what the player did where a demo is stored
@@ -362,6 +551,7 @@ export function renderSeasonRecap(v, number) {
     cards.push(card('Game by game', tbl(`<th>#</th><th class="l">Date</th><th class="l">Map</th><th class="l">Winner</th><th class="l">Survived</th><th>Length</th><th title="${esc(P.join(' : '))}">Score</th>`
       + P.map((p) => `<th title="Damage dealt / kills, from the demo">${esc(p)}</th>`).join('') + '<th></th>', rows)
       + '<p class="dim">Per player: damage dealt / kills, for the games whose demo is stored.</p>', true));
+    cards.push(...awardsCard(s.performance, `Awards of season ${s.number}`));
     cards.push(...performanceCards(s.performance, `How they played — season ${s.number}`, `From the ${plural(s.performance ? s.performance.games : 0, 'game')} of this season with a demo.`));
   } else if (s.untracked) cards.push(card('How it went', '<p class="dim">Only the totals of this season were kept.</p>'));
   return nav + cards.join('');
