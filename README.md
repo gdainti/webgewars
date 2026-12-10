@@ -122,6 +122,8 @@ opened, downloaded, or used to jump to its moment, which opens that game if anot
 Limits: 200 screenshots (4 MB each) and 30 videos (200 MB each) per game. A video is recorded in real time from what
 is shown, pauses and jumps included; if storing it fails it is downloaded instead.
 “⏺ turn” records the whole current turn: it goes to the turn's start, plays at 1× and stops when the next turn begins.
+“🎬 highlights” records a reel into one video: the turns that hurt the most and the one that ended the game, each from
+shortly before its first hit to shortly after its last.
 
 The games list opens with the newest game on top, The Specialists only, and short games hidden (under 5 minutes of
 play: false starts and games that were started again). Each of these can be changed in the filters above the list.

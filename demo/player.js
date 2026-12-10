@@ -32,7 +32,7 @@ const S = {
   follow: true,        // camera mode: the engine follows the action, or the camera stays where the viewer put it
   games: [],           // library records: the server's facts, plus bytes and analysis once loaded
   game: null,          // the open library record
-  recTurn: null,       // a whole-turn recording in progress: { start, end, label }
+  recJob: null,        // a recording of chosen stretches in progress: { segments: [{ start, end }], i, label, seconds }
   wantShot: false,     // a screenshot was asked for: taken after the next drawn frame
   showPlacement: false, // the hog-placing turns are folded into one line unless opened
   kf: null,            // keyframes of the running engine instance (keyframes.js)
@@ -254,7 +254,7 @@ function updateUI() {
 }
 
 function setControls(enabled) {
-  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera, el.shot, el.rec, el.recturn, $('share')]) b.disabled = !enabled;
+  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera, el.shot, el.rec, el.recturn, $('recreel'), $('share')]) b.disabled = !enabled;
 }
 setControls(false);
 
@@ -302,35 +302,81 @@ el.shot.onclick = requestScreenshot;
 // sound, in real time. Pausing, seeking and speed changes end up in the video as they happen.
 const REC = { recorder: null, chunks: [], startedAt: 0, startTick: 0, audio: null, timer: 0, name: '' };
 
-function toggleRecording() { S.recTurn = null; if (REC.recorder) stopRecording(); else startRecording(); }
+function toggleRecording() { S.recJob = null; if (REC.recorder) stopRecording(); else startRecording(); }
 
-// Record the whole current turn: go to its start, play at normal speed, record until the next turn begins.
-function recordTurn() {
-  if (REC.recorder || S.recTurn) { S.recTurn = null; return stopRecording(); }
+// A recording job: stretches of the game recorded one after another into a single video. The
+// recorder is paused while the player jumps from the end of one stretch to the start of the next.
+function startJob(segments, label) {
+  if (REC.recorder || S.recJob) { S.recJob = null; return stopRecording(); }
   if (!S.M || S.booting) return;
-  const turn = S.turns[Math.max(0, S.currentTurn)];
-  if (!turn) return setStatus('The turns of this game are not known yet: wait for the analysis to finish.', true);
-  S.recTurn = { start: turn.tick, end: turn.endTick ?? S.total, label: turn.placement ? 'the placing turn' : `turn #${turn.n}` };
+  if (!segments.length) return setStatus('Nothing to record.', true);
+  S.recJob = { segments, i: 0, label, seconds: Math.round(segments.reduce((a, x) => a + x.end - x.start, 0) / 1000) };
   S.speed = 1; el.speed.value = '1';
   S.paused = false;
-  seek(turn.tick);
-  setStatus(`Going to the start of ${S.recTurn.label} to record it…`);
+  seek(segments[0].start);
+  setStatus(`Going to the start of ${label} to record it…`);
 }
-// called every frame: starts the recorder once the game stands at the turn's start, stops it at its end
+// Record the whole current turn: go to its start, play at normal speed, record until the next turn begins.
+function recordTurn() {
+  if (REC.recorder || S.recJob) return startJob([], '');
+  const turn = S.turns[Math.max(0, S.currentTurn)];
+  if (!turn) return setStatus('The turns of this game are not known yet: wait for the analysis to finish.', true);
+  startJob([{ start: turn.tick, end: turn.endTick ?? S.total }], turn.placement ? 'the placing turn' : `turn #${turn.n}`);
+}
+
+// The moments worth a reel: the turns that hurt the most (damage to enemies, a kill counts extra)
+// and the one that ended the game, each from a little before its first hit to a little after its last.
+function highlightSegments(limit = 7) {
+  const events = S.game && S.game.analysis ? S.game.analysis.events : [];
+  const hits = events.filter((e) => e[1] === 3 && (e[4] > 0 || e[5]));
+  const scored = [];
+  for (const turn of S.turns) {
+    if (turn.placement) continue;
+    const end = turn.endTick ?? S.total, team = turn.hog >> 4;
+    let damage = 0, kills = 0;
+    for (const v of turn.victims.values()) { if ((v.hog >> 4) === team) continue; damage += v.damage; if (v.killed) kills++; }
+    const mine = hits.filter((e) => e[0] >= turn.tick && e[0] < end);
+    if (!mine.length || damage + kills === 0) continue;
+    scored.push({ score: damage + 60 * kills, kills, start: Math.max(turn.tick, mine[0][0] - 10000), end: Math.min(end, mine[mine.length - 1][0] + 4000) });
+  }
+  const lastKill = [...scored].reverse().find((x) => x.kills);
+  const picked = new Set([...scored].sort((a, b) => b.score - a.score).slice(0, limit));
+  if (lastKill) picked.add(lastKill);
+  return [...picked].sort((a, b) => a.start - b.start).map(({ start, end }) => ({ start, end })).filter((x) => x.end > x.start);
+}
+function recordHighlights() {
+  if (REC.recorder || S.recJob) return startJob([], '');
+  if (!S.turns.length) return setStatus('The turns of this game are not known yet: wait for the analysis to finish.', true);
+  const segments = highlightSegments();
+  if (!segments.length) return setStatus('This game has no turn that hurt anyone: nothing for a highlights reel.', true);
+  startJob(segments, `the highlights (${segments.length} moments, about ${fmt(segments.reduce((a, x) => a + x.end - x.start, 0))})`);
+}
+
+// called every frame: starts the recorder at the first stretch, pauses it between stretches, stops it after the last
 function turnRecording(M) {
-  const job = S.recTurn;
+  const job = S.recJob;
   if (!job) return;
-  const tick = M._hwengine_HW_GameTicks();
+  const tick = M._hwengine_HW_GameTicks(), seg = job.segments[job.i];
+  const arrived = S.seekTarget == null && !S.booting;
   if (!REC.recorder) {
-    if (S.seekTarget != null || S.booting) return;
-    if (S.over) { S.recTurn = null; return; }
+    if (!arrived) return;
+    if (S.over) { S.recJob = null; return; }
     startRecording();
-    if (!REC.recorder) { S.recTurn = null; return; }
-    setStatus(`Recording ${job.label}. It stops by itself when the turn ends; R stops it now.`);
-  } else if (tick >= job.end || S.over) {
-    S.recTurn = null;
-    S.paused = true;
-    stopRecording();
+    if (!REC.recorder) { S.recJob = null; return; }
+    REC.seconds = job.seconds;
+    setStatus(`Recording ${job.label}. It stops by itself; R stops it now.`);
+  } else if (REC.recorder.state === 'paused') {
+    if (arrived) { try { REC.recorder.resume(); } catch (e) { console.error(e); } }
+  } else if (tick >= seg.end || S.over) {
+    if (job.i + 1 >= job.segments.length || S.over) {
+      S.recJob = null;
+      S.paused = true;
+      stopRecording();
+    } else {
+      try { REC.recorder.pause(); } catch (e) { console.error(e); }
+      job.i++;
+      seek(job.segments[job.i].start);
+    }
   }
 }
 
@@ -349,7 +395,7 @@ function startRecording() {
     }
     const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
     const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
-    REC.chunks = []; REC.startedAt = Date.now(); REC.startTick = ticksNow(); REC.game = S.game;
+    REC.chunks = []; REC.startedAt = Date.now(); REC.startTick = ticksNow(); REC.game = S.game; REC.seconds = null;
     REC.name = (S.game ? S.game.name : 'demo').replace(/\.hwd$/i, '').replace(/[^\w.-]+/g, '_');
     rec.ondataavailable = (e) => { if (e.data && e.data.size) REC.chunks.push(e.data); };
     rec.onstop = () => saveRecording(type || 'video/webm');
@@ -380,7 +426,7 @@ function saveRecording(type) {
   const blob = new Blob(REC.chunks, { type });
   REC.chunks = [];
   if (!blob.size) return setStatus('Nothing was recorded.', true);
-  const game = REC.game, tick = REC.startTick, seconds = Math.round((Date.now() - REC.startedAt) / 1000);
+  const game = REC.game, tick = REC.startTick, seconds = REC.seconds ?? Math.round((Date.now() - REC.startedAt) / 1000);
   const mb = (blob.size / 1048576).toFixed(1);
   const download = () => {
     const a = document.createElement('a');
@@ -401,6 +447,7 @@ function saveRecording(type) {
 }
 el.rec.onclick = toggleRecording;
 el.recturn.onclick = recordTurn;
+$('recreel').onclick = recordHighlights;
 // a recording still running when the page goes away would be lost without a word
 addEventListener('beforeunload', (e) => { if (REC.recorder) { e.preventDefault(); e.returnValue = ''; } });
 
