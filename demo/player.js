@@ -630,6 +630,7 @@ function mergeGame(meta) {
 async function uploadDemo(bytes, name, date) {
   const q = new URLSearchParams({ name, date: String(date), visitor });
   const r = await api('demos?' + q, { method: 'POST', body: bytes });
+  if (r.rejected) return { game: null, created: false, rejected: true };   // dropped before as too short
   const game = mergeGame(r.demo);
   game.bytes ??= bytes;
   return { game, created: r.created };
@@ -645,14 +646,15 @@ async function loadBytes(game) {
 }
 
 async function addFiles(files) {
-  let first = null, bad = 0, known = 0, failed = '';
+  let first = null, bad = 0, known = 0, failed = '', short = 0;
   for (const file of files) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       let info = null;
       try { info = parseDemo(bytes); } catch (e) { /* not a demo */ }
       if (!info || !info.teams.length) { bad++; continue; }
-      const { game, created } = await uploadDemo(bytes, file.name, dateFromName(file.name, file.lastModified));
+      const { game, created, rejected } = await uploadDemo(bytes, file.name, dateFromName(file.name, file.lastModified));
+      if (rejected) { short++; continue; }
       if (!created) known++;
       first ??= game;
       renderGames();
@@ -661,6 +663,7 @@ async function addFiles(files) {
   renderGames();
   pump();
   const notes = [];
+  if (short) notes.push(`${short} demo${short > 1 ? 's are' : ' is'} not kept: under 5 minutes with no winner.`);
   if (known) notes.push(`${known} demo${known > 1 ? 's were' : ' was'} already in the library.`);
   if (bad) notes.push(`${bad} file${bad > 1 ? 's were' : ' was'} not a Hedgewars demo and ${bad > 1 ? 'were' : 'was'} skipped.`);
   if (failed) notes.push(`Upload stopped: ${failed}`);
@@ -933,6 +936,11 @@ async function finishJob(m) {
     // share the result, so nobody else's browser has to work this demo out again
     try {
       const r = await api(`demos/${game.id}/analysis`, { method: 'PUT', body: JSON.stringify(payload) });
+      if (r && r.removed) {
+        // under 5 minutes and nobody won: the server does not keep such a game
+        S.games = S.games.filter((g) => g !== game);
+        if (S.game === game) setStatus('This game is not kept: under 5 minutes with no winner.');
+      }
       if (r && r.demo && r.demo.analyzed && !m.error) Object.assign(game, { summary: r.demo.summary, thumb: r.demo.thumb });
     } catch (e) { console.error(e); }
     if (S.game === game) { if (game.analysis) applyAnalysis(game); else el.turns.innerHTML = analysisError(game); }

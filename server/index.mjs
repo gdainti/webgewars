@@ -3,6 +3,8 @@
 //
 //   GET  /healthz
 //   GET  /api/demos                  every stored demo (header facts, summary, thumbnail)
+//   A game of under 5 minutes that nobody won is dropped once analyzed ({ removed: true }) and not
+//   taken again ({ created: false, rejected: true }).
 //   POST /api/demos?name=&date=      body: the .hwd file. Its sha256 is its id, so a demo that is
 //                                    already stored is not stored (or analyzed) again
 //   GET  /api/demos/:id/file         the .hwd file
@@ -36,6 +38,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_DEMO_BYTES = 4 * 1024 * 1024;
 const MAX_ANALYSIS_BYTES = 3 * 1024 * 1024;
 const MAX_DEMOS = 5000;
+// Not kept: a game of under 5 minutes that nobody won (a false start, a game started again, players
+// leaving), and a small file the engine cannot replay at all.
+const SHORT_TICKS = 5 * 60_000, SMALL_BYTES = 10_000;
+const notWorthKeeping = (m) => (m.analyzed && m.summary
+  ? m.summary.duration < SHORT_TICKS && m.summary.winners.length !== 1
+  : !!m.error && m.size < SMALL_BYTES);
 const MAX_SHOT_BYTES = 4 * 1024 * 1024;
 const MAX_SHOTS_PER_DEMO = 200;
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
@@ -86,6 +94,21 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     return digests.get(meta.id);
   }
 
+  // Demos that were dropped as not worth keeping: remembered by id, so the same file is not stored
+  // and worked out again when someone uploads it once more.
+  const rejectedFile = path.join(dataDir, 'rejected.json');
+  let rejected = new Set();
+  try { rejected = new Set(JSON.parse(await fsp.readFile(rejectedFile, 'utf8'))); } catch { /* none yet */ }
+  async function dropDemo(meta) {
+    demos.delete(meta.id); digests.delete(meta.id);
+    rejected.add(meta.id);
+    await writeAtomic(rejectedFile, JSON.stringify([...rejected]));
+    for (const kind of ['hwd', 'meta.json', 'analysis.json']) await fsp.rm(file(meta.id, kind), { force: true });
+    for (const dir of [shotDir, videoDir]) await fsp.rm(path.join(dir, meta.id), { recursive: true, force: true });
+    log(`[demos] dropped ${meta.name}: ${meta.error ? 'cannot be replayed' : 'under 5 minutes, no winner'}`);
+  }
+  for (const meta of [...demos.values()]) if (notWorthKeeping(meta)) await dropDemo(meta);
+
   const events = createEvents({ notify, demoName: (id) => demos.get(id)?.name ?? null });
   const limits = { upload: rateLimiter(400, 10 * 60_000), shots: rateLimiter(120, 10 * 60_000), videos: rateLimiter(20, 10 * 60_000), analysis: rateLimiter(400, 10 * 60_000), events: rateLimiter(120, 10 * 60_000) };
 
@@ -121,6 +144,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       const id = crypto.createHash('sha256').update(bytes).digest('hex');
       const existing = demos.get(id);
       if (existing) return json(res, 200, { created: false, demo: await publicMeta(existing) });
+      if (rejected.has(id)) return json(res, 200, { created: false, rejected: true });
       if (demos.size >= MAX_DEMOS) return json(res, 507, { error: 'the library is full' });
 
       let info;
@@ -218,6 +242,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       } else {
         meta.error = checked.error;   // remembered, so not every visitor's browser retries a demo that cannot be replayed
       }
+      if (notWorthKeeping(meta)) { await dropDemo(meta); return json(res, 200, { removed: true }); }
       await saveMeta(meta);
       return json(res, 200, { demo: await publicMeta(meta) });
     }

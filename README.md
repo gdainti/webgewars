@@ -125,6 +125,9 @@ is shown, pauses and jumps included; if storing it fails it is downloaded instea
 
 The games list opens with the newest game on top, The Specialists only, and short games hidden (under 5 minutes of
 play: false starts and games that were started again). Each of these can be changed in the filters above the list.
+Not kept at all: a game of under 5 minutes that nobody won (a false start, a game started again, players leaving) and
+a small file the engine cannot replay. The server drops such a demo with its media as soon as it is analyzed, and
+remembers it in `data/rejected.json` so the same file is not stored again.
 
 Games table (optional): `STATS_SPREADSHEET_URL` in `.env` is the link of a Google spreadsheet readable by link, with
 the group's seasons and games (`server/sheet.mjs` describes the layout). The server reads it every 10 minutes and

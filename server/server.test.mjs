@@ -146,3 +146,26 @@ test('a demo carries its row of the games table, and none when there is no table
     assert.equal((await (await fetch(`${s.base}/api/demos`)).json())[0].table, null);
   } finally { await s.close(); }
 });
+
+test('a short game nobody won is dropped and not taken again', async () => {
+  const s = await start();
+  try {
+    const up = (seed) => fetch(`${s.base}/api/demos?name=${seed}.hwd`, { method: 'POST', body: demoBytes(seed) });
+    const put = (id, body) => fetch(`${s.base}/api/demos/${id}/analysis`, { method: 'PUT', body: JSON.stringify(body) });
+    const summary = (o) => ({ ...goodAnalysis, summary: { winners: [], finished: false, turns: 2, duration: 120000, ...o } });
+    const short = (await (await up('short')).json()).demo, long = (await (await up('long')).json()).demo, won = (await (await up('won')).json()).demo;
+    await fetch(`${s.base}/api/demos/${short.id}/shots?tick=5`, { method: 'POST', body: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]) });
+    assert.deepEqual(await (await put(short.id, summary())).json(), { removed: true });
+    assert.equal((await put(long.id, summary({ duration: 1500000 }))).status, 200);          // unfinished but long: kept
+    assert.ok((await (await put(won.id, summary({ winners: [1], finished: true }))).json()).demo);   // short but won: kept
+    const list = await (await fetch(`${s.base}/api/demos`)).json();
+    assert.deepEqual(list.map((d) => d.id).sort(), [long.id, won.id].sort());
+    assert.deepEqual((await fs.readdir(path.join(s.dataDir, 'demos'))).filter((f) => f.startsWith(short.id)), []);
+    assert.equal((await fetch(`${s.base}/api/demos/${short.id}/file`)).status, 404);
+    await assert.rejects(fs.stat(path.join(s.dataDir, 'shots', short.id)));
+    assert.deepEqual(await (await up('short')).json(), { created: false, rejected: true });
+    // a small file the engine cannot replay goes the same way
+    const broken = (await (await up('broken')).json()).demo;
+    assert.deepEqual(await (await put(broken.id, { error: 'the engine stopped responding' })).json(), { removed: true });
+  } finally { await s.close(); }
+});
