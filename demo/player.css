@@ -98,6 +98,12 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .marker.water { background: rgba(74,184,255,.18); color: #a8dcff; }
 .marker.start { background: rgba(32,191,0,.16); color: #a6f09a; }
 .turn.placement { opacity: .62; }
+#turns:not(.placing-open) .turn.placement { display: none; }
+.placing-toggle { padding: 7px 12px; cursor: pointer; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.06); border-left: 3px solid transparent; user-select: none; }
+.placing-toggle:hover { background: rgba(255,255,255,.05); }
+.placing-toggle.current { background: rgba(255,210,74,.12); border-left-color: var(--accent); }
+.placing-toggle .arrow::before { content: '▸'; display: inline-block; width: 16px; color: var(--dim); }
+#turns.placing-open .placing-toggle .arrow::before { content: '▾'; }
 .turn.placement .n { font-size: 10.5px; text-transform: uppercase; letter-spacing: .3px; }
 .marker.end { background: rgba(255,210,74,.14); color: var(--accent); cursor: default; }
 

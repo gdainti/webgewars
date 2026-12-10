@@ -29,6 +29,7 @@ const S = {
   follow: true,        // camera mode: the engine follows the action, or the camera stays where the viewer put it
   games: [],           // library records: the server's facts, plus bytes and analysis once loaded
   game: null,          // the open library record
+  showPlacement: false, // the hog-placing turns are folded into one line unless opened
   kf: null,            // keyframes of the running engine instance (keyframes.js)
   opening: null, reported: new Set(),
   lastDraw: 0,
@@ -238,7 +239,9 @@ function updateUI() {
     el.turns.querySelector('.turn.current')?.classList.remove('current');
     S.currentTurn = idx;
     const row = idx >= 0 && el.turns.querySelector(`.turn[data-i="${idx}"]`);
-    if (row) { row.classList.add('current'); row.scrollIntoView({ block: 'nearest' }); }
+    if (row) { row.classList.add('current'); if (row.offsetParent) row.scrollIntoView({ block: 'nearest' }); }
+    // while the placing is folded away, its one line stands for the turn being shown
+    el.turns.querySelector('.placing-toggle')?.classList.toggle('current', idx >= 0 && !!T[idx].placement);
   }
 }
 
@@ -667,6 +670,14 @@ function windText(w) {
 
 function renderTurns() {
   const out = [];
+  // the placing of the hogs is one line unless opened: the game starts after it
+  const placing = S.turns.filter((t) => t.placement);
+  if (placing.length) {
+    const end = S.turns.find((t) => !t.placement);
+    out.push(`<div class="placing-toggle" role="button" tabindex="0" title="Show or hide the turns in which the hedgehogs were placed">`
+      + `<span class="arrow"></span>Placing hedgehogs <span class="dim">· ${placing.length} turns · ${fmt(placing[0].tick)}–${fmt(end ? end.tick : S.total)}</span></div>`);
+  }
+  el.turns.classList.toggle('placing-open', S.showPlacement);
   S.turns.forEach((t, i) => {
     const h = hogById(S.info, t.hog);
     const color = h ? h.team.color : '#888';
@@ -708,7 +719,15 @@ function renderTurns() {
   el.turncount.textContent = `(${S.turns.filter((t) => !t.placement).length})`;
 }
 
+function togglePlacement() {
+  S.showPlacement = !S.showPlacement;
+  el.turns.classList.toggle('placing-open', S.showPlacement);
+}
+el.turns.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.placing-toggle')) { e.preventDefault(); e.stopPropagation(); togglePlacement(); }
+});
 el.turns.addEventListener('click', (e) => {
+  if (e.target.closest('.placing-toggle')) return togglePlacement();
   const row = e.target.closest('[data-tick]');
   if (row) seek(+row.dataset.tick);
 });
