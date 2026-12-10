@@ -83,3 +83,27 @@ test('events become fixed messages', async () => {
     assert.deepEqual(s.sent, ['▶️ Demo playing: game.hwd (visitor ab12cd)', '🚪 Page closed by visitor ab12cd after 2 min, last demo: game.hwd']);
   } finally { await s.close(); }
 });
+
+test('screenshots are stored with their demo', async () => {
+  const s = await start();
+  try {
+    const { demo } = await (await fetch(`${s.base}/api/demos?name=a.hwd`, { method: 'POST', body: demoBytes('shots') })).json();
+    // a 1x1 PNG
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    const url = `${s.base}/api/demos/${demo.id}/shots`;
+    assert.deepEqual(await (await fetch(url)).json(), []);
+    assert.equal((await fetch(`${url}?tick=1200`, { method: 'POST', body: 'not an image' })).status, 422);
+    assert.equal((await fetch(`${url}?tick=-1`, { method: 'POST', body: png })).status, 400);
+    const made = await fetch(`${url}?tick=65000`, { method: 'POST', body: png });
+    assert.equal(made.status, 201);
+    const { file } = await made.json();
+    const list = await (await fetch(url)).json();
+    assert.equal(list.length, 1);
+    assert.equal(list[0].tick, 65000);
+    assert.ok(Math.abs(list[0].addedAt - Date.now()) < 60000);
+    const got = await fetch(`${url}/${file}`);
+    assert.equal(got.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await got.arrayBuffer()), png);
+    assert.equal((await fetch(`${url}/..%2f..%2fdemos%2f${demo.id}.hwd`)).status, 404);
+  } finally { await s.close(); }
+});

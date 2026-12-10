@@ -8,6 +8,9 @@
 //   GET  /api/demos/:id/file         the .hwd file
 //   GET  /api/demos/:id/analysis     the stored analysis
 //   PUT  /api/demos/:id/analysis     the analysis a browser computed; only the first one is kept
+//   GET  /api/demos/:id/shots        screenshots taken of this demo: [{ file, tick, addedAt }]
+//   POST /api/demos/:id/shots?tick=  body: a PNG. Kept with the demo for everyone
+//   GET  /api/demos/:id/shots/:file  the PNG
 //   POST /api/events                 facts for the events chat (see events.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -25,6 +28,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_DEMO_BYTES = 4 * 1024 * 1024;
 const MAX_ANALYSIS_BYTES = 3 * 1024 * 1024;
 const MAX_DEMOS = 5000;
+const MAX_SHOT_BYTES = 4 * 1024 * 1024;
+const MAX_SHOTS_PER_DEMO = 200;
 
 // what the site consists of; nothing else in the project folder is served
 const STATIC_FILES = new Set(['/index.html', '/demo.html', '/port.html']);
@@ -38,7 +43,9 @@ const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.wasm'])
 
 export async function createApp({ dataDir, notify = async () => {}, addressHeader = '', log = console.log } = {}) {
   const demoDir = path.join(dataDir, 'demos');
+  const shotDir = path.join(dataDir, 'shots');
   await fsp.mkdir(demoDir, { recursive: true });
+  await fsp.mkdir(shotDir, { recursive: true });
 
   // ---- library index, kept in memory and mirrored to <id>.meta.json
   const demos = new Map();
@@ -54,7 +61,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   const publicMeta = (m) => m;
 
   const events = createEvents({ notify, demoName: (id) => demos.get(id)?.name ?? null });
-  const limits = { upload: rateLimiter(400, 10 * 60_000), analysis: rateLimiter(400, 10 * 60_000), events: rateLimiter(120, 10 * 60_000) };
+  const limits = { upload: rateLimiter(400, 10 * 60_000), shots: rateLimiter(120, 10 * 60_000), analysis: rateLimiter(400, 10 * 60_000), events: rateLimiter(120, 10 * 60_000) };
 
   function clientAddress(req) {
     const h = addressHeader && req.headers[addressHeader];
@@ -117,6 +124,27 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       return sendFile(req, res, file(meta.id, 'hwd'), { type: 'application/octet-stream', immutable: true });
     }
 
+    if (parts[3] === 'shots') {
+      const dir = path.join(shotDir, meta.id);
+      if (parts.length === 4 && req.method === 'GET') return json(res, 200, await listShots(dir));
+      if (parts.length === 4 && req.method === 'POST') {
+        if (!limits.shots(ip)) return json(res, 429, { error: 'too many screenshots, try again later' });
+        const png = await readBody(req, MAX_SHOT_BYTES);
+        if (!isPng(png)) return json(res, 422, { error: 'not a PNG image' });
+        const tick = Number(url.searchParams.get('tick'));
+        if (!Number.isInteger(tick) || tick < 0 || tick > 0x7fffffff) return json(res, 400, { error: 'bad tick' });
+        await fsp.mkdir(dir, { recursive: true });
+        if ((await listShots(dir)).length >= MAX_SHOTS_PER_DEMO) return json(res, 507, { error: 'this game has the most screenshots it can hold' });
+        const name = `${String(tick).padStart(10, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}.png`;
+        await writeAtomic(path.join(dir, name), png);
+        return json(res, 201, { file: name, tick, addedAt: Date.now() });
+      }
+      if (parts.length === 5 && req.method === 'GET' && SHOT_NAME.test(parts[4])) {
+        return sendFile(req, res, path.join(dir, parts[4]), { type: 'image/png', immutable: true });
+      }
+      return json(res, 404, { error: 'not found' });
+    }
+
     if (parts[3] === 'analysis' && req.method === 'GET') {
       if (!meta.analyzed) return json(res, 404, { error: 'not analyzed yet' });
       return sendFile(req, res, file(meta.id, 'analysis.json'), { type: 'application/json', immutable: true, compress: true });
@@ -175,6 +203,26 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
 // ---------------------------------------------------------------- helpers
 
 const isId = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
+
+// <tick, 10 digits>-<when and a random part>.png: the name carries what the list needs
+const SHOT_NAME = /^(\d{10})-([0-9a-z]{6,20})\.png$/;
+async function listShots(dir) {
+  let names;
+  try { names = await fsp.readdir(dir); } catch { return []; }
+  const out = [];
+  for (const file of names.sort()) {
+    const m = SHOT_NAME.exec(file);
+    if (m) out.push({ file, tick: Number(m[1]), addedAt: parseInt(m[2].slice(0, -6), 36) || 0 });
+  }
+  return out;
+}
+// the PNG signature and a first chunk that is a header of sane size
+function isPng(b) {
+  if (b.length < 33 || b.readUInt32BE(0) !== 0x89504e47 || b.readUInt32BE(4) !== 0x0d0a1a0a) return false;
+  if (b.toString('latin1', 12, 16) !== 'IHDR') return false;
+  const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
+  return w > 0 && h > 0 && w <= 8192 && h <= 8192;
+}
 
 function cleanName(name) {
   if (typeof name !== 'string') return '';

@@ -19,6 +19,7 @@ const el = {
   speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), camera: $('camera'), shot: $('shot'), seek: $('seek'), marks: $('marks'), time: $('time'),
   turns: $('turns'), turncount: $('turncount'), stats: $('stats'), gameinfo: $('gameinfo'),
   games: $('games'), gamecount: $('gamecount'), tabGames: $('tab-games'), tabTurns: $('tab-turns'),
+  shots: $('shots'), shotcount: $('shotcount'), tabShots: $('tab-shots'), lightbox: $('lightbox'),
 };
 
 const S = {
@@ -275,16 +276,57 @@ function saveScreenshot(M) {
   const tick = M._hwengine_HW_GameTicks();
   const base = (S.game ? S.game.name : 'demo').replace(/\.hwd$/i, '').replace(/[^\w.-]+/g, '_');
   const name = `${base}_${fmt(tick).replace(/:/g, '-')}.png`;
-  S.canvas.toBlob((blob) => {
-    if (!blob) return setStatus('Could not make the screenshot.', true);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    setStatus(`Screenshot saved: ${name}`);
+  const game = S.game;
+  S.canvas.toBlob(async (blob) => {
+    if (!blob || !game) return setStatus('Could not make the screenshot.', true);
+    try {
+      // kept on the server with the game, so everybody who opens the game sees it under Screens
+      const shot = await api(`demos/${game.id}/shots?tick=${tick}`, { method: 'POST', body: blob });
+      (game.shots ??= []).push(shot);
+      game.shots.sort((a, b) => a.tick - b.tick || a.addedAt - b.addedAt);
+      if (S.game === game) renderShots();
+      setStatus(`Screenshot of ${fmt(tick)} saved. See the Screens tab.`);
+    } catch (e) { setStatus(`Could not save the screenshot: ${e.message}`, true); }
   }, 'image/png');
 }
 el.shot.onclick = requestScreenshot;
+
+// ---------------------------------------------------------------- screenshots of the open game
+
+const shotUrl = (game, shot) => `api/demos/${game.id}/shots/${shot.file}`;
+const shotName = (game, shot) => `${game.name.replace(/\.hwd$/i, '').replace(/[^\w.-]+/g, '_')}_${fmt(shot.tick).replace(/:/g, '-')}.png`;
+
+async function loadShots(game) {
+  try { game.shots = await api(`demos/${game.id}/shots`); } catch (e) { console.error(e); game.shots ??= []; }
+  if (S.game === game) renderShots();
+}
+
+function renderShots() {
+  const game = S.game, shots = (game && game.shots) || [];
+  el.shotcount.textContent = shots.length ? `(${shots.length})` : '';
+  if (!shots.length) {
+    el.shots.innerHTML = '<p class="dim pad">No screenshots of this game yet. Press C or the 📷 button while watching.</p>';
+    return;
+  }
+  el.shots.innerHTML = '<div class="shotgrid">' + shots.map((s, i) =>
+    `<button class="shot" data-i="${i}" title="Open"><img loading="lazy" src="${esc(shotUrl(game, s))}" alt="Screenshot at ${fmt(s.tick)}"><span>${fmt(s.tick)}</span></button>`).join('') + '</div>';
+}
+
+let shown = null;   // the screenshot open in the lightbox
+function openShot(i) {
+  const game = S.game, shot = game && game.shots && game.shots[i];
+  if (!shot) return;
+  shown = shot;
+  $('lightbox-img').src = shotUrl(game, shot);
+  $('lightbox-info').textContent = `${fmt(shot.tick)}${shot.addedAt ? ' · taken ' + dateFmt.format(new Date(shot.addedAt)) : ''}`;
+  const dl = $('lightbox-dl'); dl.href = shotUrl(game, shot); dl.download = shotName(game, shot);
+  el.lightbox.hidden = false;
+}
+function closeShot() { el.lightbox.hidden = true; shown = null; $('lightbox-img').removeAttribute('src'); }
+el.shots.addEventListener('click', (e) => { const b = e.target.closest('.shot'); if (b) openShot(+b.dataset.i); });
+$('lightbox-close').onclick = closeShot;
+$('lightbox-go').onclick = () => { const t = shown && shown.tick; closeShot(); if (t != null) { S.paused = true; seek(t); } };
+el.lightbox.addEventListener('click', (e) => { if (e.target === el.lightbox) closeShot(); });
 
 // H, as in the game: the engine's automatic camera on or off
 function toggleCamera() {
@@ -365,6 +407,7 @@ function stepTurn(dir) {
 }
 
 document.addEventListener('keydown', (e) => {
+  if (!el.lightbox.hidden) { if (e.key === 'Escape') closeShot(); return; }
   if (!S.demo || e.target.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
   // a slider or checkbox that was just used keeps the focus: give the keys back to the player
   if (e.target.tagName === 'INPUT') { if (e.target.type !== 'range' && e.target.type !== 'checkbox') return; e.target.blur(); }
@@ -384,12 +427,14 @@ document.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------- library of stored games
 
 function showTab(name) {
-  const games = name === 'games';
-  el.tabGames.classList.toggle('active', games); el.tabTurns.classList.toggle('active', !games);
-  el.games.hidden = !games; el.turns.hidden = games;
+  for (const [key, tab, panel] of [['games', el.tabGames, el.games], ['turns', el.tabTurns, el.turns], ['shots', el.tabShots, el.shots]]) {
+    tab.classList.toggle('active', key === name);
+    panel.hidden = key !== name;
+  }
 }
 el.tabGames.onclick = () => showTab('games');
 el.tabTurns.onclick = () => showTab('turns');
+el.tabShots.onclick = () => showTab('shots');
 
 el.file.addEventListener('change', () => { addFiles([...el.file.files]); el.file.value = ''; });
 document.addEventListener('dragover', (e) => { e.preventDefault(); el.stage.classList.add('dragover'); });
@@ -477,6 +522,7 @@ async function openGame(game) {
     el.seek.disabled = true; el.marks.innerHTML = '';
     el.turncount.textContent = ''; el.stats.innerHTML = '';
     renderGameInfo(game.name);
+    renderShots(); loadShots(game);
     renderGames();
     showTab('turns');
     if (game.analysis) applyAnalysis(game);

@@ -113,7 +113,9 @@ python3 pack-data.py ../demo/data <Hedgewars install>/Data build/shaders-overlay
 Sound: volume slider and a music toggle (sound is held while paused, seeking or above 2× speed).
 Camera: drag to pan, wheel to zoom, double-click to reset zoom. H (or the cam button) switches between following
 the action, as the engine decides, and a free camera that stays where you put it.
-Screenshots: C or the 📷 button saves the game picture as a PNG named after the demo and the game time.
+Screenshots: C or the 📷 button takes one. They are stored on the server with the game (`data/shots/<demo id>/`,
+at most 200 per game, 4 MB each) and shown to everyone under the Screens tab, where one can be opened, downloaded,
+or used to jump to its moment of the game.
 In The Specialists, hogs are shown by role (Soldier, Engineer, …) instead of their team-file names.
 
 Known limits: games on hand-drawn maps crash the engine build.
