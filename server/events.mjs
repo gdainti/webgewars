@@ -2,6 +2,8 @@
 // The browser sends facts, never text: every message is written here from checked fields,
 // so POST /api/events cannot be used to post anything else to the chat.
 
+import { themeLabel } from '../demo/themes.js';
+
 const BATCH_MS = 5000;
 
 export function createEvents({ notify, demoName }) {
@@ -24,7 +26,7 @@ export function createEvents({ notify, demoName }) {
       const m = batch.metas;
       if (m.length === 1) {
         const d = m[0];
-        notify(`📼 Demo added by ${who(visitor)}: ${d.name}\n${d.script || 'Normal game'} · ${d.map || d.theme || '?'} · ${d.teams.map((t) => t.owner || t.name).join(' vs ')}`);
+        notify(`📼 Demo added by ${who(visitor)}: ${d.name}\n${d.script || 'Normal game'} · ${[themeLabel(d.theme), d.map].filter(Boolean).join(' ') || '?'} · ${d.teams.map((t) => t.owner || t.name).join(' vs ')}`);
       } else {
         notify(`📼 ${m.length} demos added by ${who(visitor)}`);
       }

@@ -8,6 +8,7 @@ import { parseDemo, hogById, playerLabels } from './hwd.js';
 import { buildTurns, computeStats } from './analysis.js';
 import { ammoName } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
+import { themeLabel } from './themes.js';
 import { listGames, deleteGame, dateFromName } from './store.js';
 
 const W = 1280, H = 720;
@@ -469,11 +470,15 @@ async function openGame(game) {
   }
 }
 
+// the theme with its emoji, and the map's name when the game was played on a named map
+const mapChips = (g) => (g.theme ? `<span class="chip">${esc(themeLabel(g.theme))}</span>` : '')
+  + (g.map ? `<span class="chip">${esc(g.map)}</span>` : '') || '<span class="chip">random map</span>';
+
 function renderGameInfo(fileName) {
   const i = S.info;
   const parts = [`<span>${esc(fileName)}</span>`];
   parts.push(`<span class="chip">${esc(i.script || 'Normal game')}</span>`);
-  parts.push(`<span class="chip">${esc(i.map || i.theme || 'random map')}</span>`);
+  parts.push(mapChips(i));
   for (const t of i.teams) parts.push(`<span class="chip" title="${esc(t.name)}">${dot(t.color)}${esc(t.label)}${t.label !== t.name ? ` <span class="dim">· ${esc(t.name)}</span>` : ''}</span>`);
   el.gameinfo.innerHTML = parts.join('');
 }
@@ -500,7 +505,7 @@ function renderGames() {
     return `<div class="game${S.game === g ? ' current' : ''}" data-id="${esc(g.id)}">`
       + (g.thumb ? `<img class="thumb" src="${esc(g.thumb)}" alt="Map shape">` : '<div class="thumb"></div>')
       + `<div class="meta"><div class="date">${esc(dateFmt.format(new Date(g.date)))}</div>`
-      + `<div class="tags"><span class="chip">${esc(g.script || 'Normal game')}</span><span class="chip">${esc(g.map || g.theme || '?')}</span></div>`
+      + `<div class="tags"><span class="chip">${esc(g.script || 'Normal game')}</span>${mapChips(g)}</div>`
       + `<div class="gteams">${teams}</div><div class="dim small" data-state>${state}</div></div>`
       + `</div>`;
   }).join('');
