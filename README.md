@@ -110,6 +110,23 @@ In The Specialists, hogs are shown by role (Soldier, Engineer, …) instead of t
 Known limits: games on hand-drawn maps crash the engine build.
 The engine and game data are GPLv2 (Hedgewars).
 
+### Seeking and keyframes
+
+A demo stores only inputs, so reaching a point means simulating up to it. To avoid doing that from
+the first tick on every jump, the page takes a keyframe every 90 s of game time while the game plays
+or seeks (`demo/keyframes.js`): a copy of the engine's memory in 64 KiB pages, sharing unchanged
+pages with the previous keyframe (about 7 MB each, 768 MB at most, then they are thinned out), plus
+the open files' positions and the textures the engine deleted since. A jump restores the nearest
+earlier keyframe, calls the engine's `HW_Restored` (uploads the land again) and simulates the rest:
+about half a second. Only the first pass through a part of the game is simulated at full cost.
+Keyframes live in the tab's memory and belong to one engine instance; toggling music starts a new one.
+
+`node wasm/test/snapshot.mjs <demo.hwd>` checks that a game resumed from keyframes ends exactly
+like the same game run straight through.
+
+All drawing happens in `frame()` in `demo/player.js` through `HW_Frame`, which is the place to hook
+screenshots and video capture later (the canvas is only valid for reading right after that call).
+
 ## Server, shared library and deployment
 
 `npm start` (`node server/index.mjs`, no npm dependencies) serves the site on port 5036 and keeps the

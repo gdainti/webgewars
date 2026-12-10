@@ -7,6 +7,7 @@
 import { parseDemo, hogById } from './hwd.js';
 import { buildTurns, computeStats } from './analysis.js';
 import { ammoName } from './ammo.js';
+import { createKeyframes } from './keyframes.js';
 import { listGames, deleteGame, dateFromName } from './store.js';
 
 const W = 1280, H = 720;
@@ -25,6 +26,7 @@ const S = {
   music: localStorage.getItem('hw-music') !== '0',
   games: [],           // library records: the server's facts, plus bytes and analysis once loaded
   game: null,          // the open library record
+  kf: null,            // keyframes of the running engine instance (keyframes.js)
   opening: null, reported: new Set(),
   lastDraw: 0,
   demo: null,          // Uint8Array of the demo file
@@ -68,7 +70,7 @@ const ticksNow = () => (S.M ? S.M._hwengine_HW_GameTicks() : 0);
 
 function teardown() {
   const M = S.M;
-  S.M = null;
+  S.M = null; S.kf = null;
   if (M) {
     try { M.JSEvents.removeAllEventListeners(); } catch (e) { /* not fatal */ }
     try { M.SDL2?.audioContext?.close(); } catch (e) { /* not fatal */ }
@@ -111,6 +113,8 @@ async function boot(target = 0) {
     M.FS.writeFile('/demo.hwd', S.demo);
     M.callMain(args);
     M._hwengine_HW_SetVolume(S.volume);
+    // keyframes belong to this engine instance: a jump restores one instead of replaying from the start
+    S.kf = createKeyframes(M, { interval: KEYFRAME_TICKS, gl: canvas.getContext('webgl') });
     S.M = M;
     S.seekTarget = target > 0 ? target : null;
     if (!S.seekTarget) overlay('');
@@ -149,6 +153,7 @@ function frame(now) {
         if (rem <= 0 || M._hwengine_HW_GameState() !== HW_STATE.game) { done = true; break; }
         const left = M._hwengine_HW_Advance(Math.min(rem, 2000));
         if (left > 0) { done = true; break; }
+        keyframe(M);
       }
       // drawing is the expensive part: while seeking only refresh the picture a few times a second
       if (done || now - S.lastDraw > 250) { S.lastDraw = now; if (M._hwengine_HW_Frame(0)) S.over = true; }
@@ -160,7 +165,7 @@ function frame(now) {
       let over = 0;
       if (n === 0) over = M._hwengine_HW_Frame(0);
       while (n > 0 && !over) { const step = Math.min(n, 100); over = M._hwengine_HW_Frame(step); n -= step; }
-      if (over) S.over = true;
+      if (over) S.over = true; else keyframe(M);
     }
     if (S.over) { overlay(''); setStatus('End of demo.'); }
     syncAudio();
@@ -186,8 +191,27 @@ function seek(t) {
   t = Math.max(0, Math.round(t));
   if (S.total) t = Math.min(t, S.total);
   const cur = ticksNow();
-  if (!S.M || S.over || t < cur) boot(t);
-  else if (t > cur) S.seekTarget = t;
+  const M = S.M, from = M && S.kf && S.kf.best(t);
+  if (!M || !from) return boot(t);
+  if (t === cur && !S.over) return;
+  // going back, or far enough ahead that a stored keyframe is closer than where the game is now
+  if (S.over || t < cur || from.tick > cur) {
+    try {
+      S.kf.restore(from);
+      M._hwengine_HW_Restored();
+    } catch (e) { console.error(e); return boot(t); }
+    if (S.over) setStatus('');
+    S.over = false; S.acc = 0;
+  }
+  S.seekTarget = t;
+}
+
+// One keyframe per KEYFRAME_TICKS of game time: after a restore at most that much is replayed.
+const KEYFRAME_TICKS = 90000;
+function keyframe(M) {
+  if (!S.kf || M._hwengine_HW_GameState() !== HW_STATE.game) return;
+  const tick = M._hwengine_HW_GameTicks();
+  if (S.kf.due(tick)) S.kf.capture(tick);
 }
 
 // ---------------------------------------------------------------- UI state
@@ -217,7 +241,7 @@ function setControls(enabled) {
 }
 setControls(false);
 
-el.play.onclick = () => { if (S.over) { S.paused = false; boot(0); } else S.paused = !S.paused; };
+el.play.onclick = () => { if (S.over) { S.paused = false; seek(0); } else S.paused = !S.paused; };
 el.restart.onclick = () => seek(0);
 el.back.onclick = () => seek(ticksNow() - 10000);
 el.fwd.onclick = () => seek((S.seekTarget ?? ticksNow()) + 10000);

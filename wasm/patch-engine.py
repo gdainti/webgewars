@@ -84,6 +84,9 @@ begin
     // the skipped ticks dropped their visual gears: refresh health bars and the wind indicator
     AddVisualGear(0, 0, vgtTeamHealthSorter);
     AddVisualGear(0, 0, vgtSmoothWindBar);
+    // the fade-in and the rules panel only run down while frames are drawn: do not leave them hanging
+    ScreenFade:= sfNone;
+    HideMission;
     HW_Advance:= ticks
 end;
 
@@ -231,7 +234,7 @@ begin"""),
 patch('hwengine.pas', [
     ('function HW_LandPreview: pointer; cdecl; export;\n\nprocedure preInitEverything();',
      'function HW_LandPreview: pointer; cdecl; export;\nfunction HW_Pan(dx, dy: LongInt): LongInt; cdecl; export;\n'
-     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
+     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
     ('var n: LongInt;\nbegin\n    fastScrolling:= true;\n',
      'var n: LongInt;\nbegin\n    fastScrolling:= true;\n'
      '    // no sounds for the skipped part, and cut whatever is still playing\n'
@@ -263,6 +266,15 @@ end;
 function HW_SetVolume(pct: LongInt): LongInt; cdecl; export;
 begin
     HW_SetVolume:= ChangeVolume(pct * MIX_MAX_VOLUME div 100 - Volume)
+end;
+
+// The page put back an earlier copy of the engine's memory (demo/keyframes.js). What lives on the
+// graphics card did not go back with it: upload the land again and forget the cached tint.
+function HW_Restored: LongInt; cdecl; export;
+begin
+    uRender.initModule;
+    UpdateLandTexture(0, LAND_WIDTH, 0, LAND_HEIGHT, true);
+    HW_Restored:= 0
 end;
 
 function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;
