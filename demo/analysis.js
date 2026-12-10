@@ -1,19 +1,22 @@
 // Turns the raw engine events into a per-turn summary and game statistics.
 // Event tuple: [tick, kind, a, b, c, d] — kinds are raised by the patched engine (wasm/patch-engine.py).
 // Hog ids are team index * 16 + hog index, in the order the demo file declares them.
-export const EV = { turn: 1, ammo: 2, damage: 3, skip: 4, poison: 5, wind: 6, suddenDeath: 7, waterRise: 8, hogSwitch: 9 };
+export const EV = { turn: 1, ammo: 2, damage: 3, skip: 4, poison: 5, wind: 6, suddenDeath: 7, waterRise: 8, hogSwitch: 9, placing: 10 };
 
 const AM_SKIP = 7;
+const GF_PLACE_HOG = 0x8000;
 const teamOf = (hogId) => hogId >> 4;
 
-export function buildTurns(events) {
+// Turns in which a hog is only put on the map ("Place hedgehogs", or kings in King Mode) are marked
+// `placement` and are not counted: turn.n numbers the turns of the game proper, starting at 1.
+export function buildTurns(events, info) {
   const turns = [];
   let cur = null;
   let waterSeen = false;
   for (const [tick, kind, a, b, c, d] of events) {
     if (kind === EV.turn) {
       if (cur) cur.endTick = tick;
-      cur = { n: turns.length + 1, tick, endTick: null, hog: a, hogs: [a], wind: null, ammo: [], victims: new Map(),
+      cur = { n: 0, placement: false, tick, endTick: null, hog: a, hogs: [a], wind: null, ammo: [], victims: new Map(),
               skipped: false, after: [] };
       turns.push(cur);
       continue;
@@ -38,6 +41,7 @@ export function buildTurns(events) {
         }
         break;
       case EV.skip: cur.skipped = true; break;
+      case EV.placing: cur.placement = true; break;
       case EV.damage: {
         const v = victim(cur, a);
         v.damage += c;
@@ -53,6 +57,13 @@ export function buildTurns(events) {
         break;
     }
   }
+  // analyses made before the engine reported placement: with "Place hedgehogs" every hog takes one turn to place
+  if (info && !events.some((e) => e[1] === EV.placing) && (Number(info.vars && info.vars.gmflags) & GF_PLACE_HOG)) {
+    const hogs = info.teams.reduce((n, t) => n + t.hogs.length, 0);
+    turns.slice(0, hogs).forEach((t) => { t.placement = true; });
+  }
+  let n = 0;
+  for (const t of turns) if (!t.placement) t.n = ++n;
   return turns;
 }
 
@@ -142,7 +153,8 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
     }
   }
 
-  for (const turn of turns) {
+  const played = turns.filter((t) => !t.placement);
+  for (const turn of played) {
     const t = teams[teamOf(turn.hog)];
     if (!t) continue;
     t.turns++;
@@ -168,7 +180,7 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
     if (t.alive > 0) continue;
     const own = deaths.filter(x => teamOf(x.hog) === t.index);
     const last = own[own.length - 1];
-    t.eliminated = last ? { tick: last.tick, turn: last.turn } : { tick: totalTicks, turn: turns.length };
+    t.eliminated = last ? { tick: last.tick, turn: last.turn } : { tick: totalTicks, turn: played.length };
   }
   const out = teams.filter(t => t.eliminated).sort((x, y) => x.eliminated.tick - y.eliminated.tick);
   const winners = teams.filter(t => t.alive > 0);
@@ -176,6 +188,6 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
   return {
     teams, hogs: [...hogs.values()], damage, kills, attacks, pairs: [...pairs.values()], deaths,
     winners, eliminationOrder: out,
-    turns: turns.length, duration: totalTicks,
+    turns: played.length, placementTurns: turns.length - played.length, duration: totalTicks,
   };
 }

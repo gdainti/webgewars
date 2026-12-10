@@ -165,6 +165,10 @@ patch('uStats.pas', [
 patch('uTeams.pas', [
     ('    w:= hwFloat2Float(cWindSpeed);\n', '    w:= hwFloat2Float(cWindSpeed);\n    WebEvent(6, round(w * 100000000), 0);\n'),
 ])
+# event 10: this turn only places a hog (gfPlaceHog) or a king; the game proper starts once all are placed
+patch('uTeams.pas', [
+    ('        ResetWeapons\n        end;\n\n    end;\n', '        ResetWeapons\n        end;\n\n    end;\nif PlacingHogs or PlacingKings then WebEvent(10, 1, 0);\n'),
+])
 patch('uGears.pas', [
     ("    ScriptCall('onSuddenDeath');", "    WebEvent(7, 0, 0);\n    ScriptCall('onSuddenDeath');"),
     ('            bDuringWaterRise:= true;\n', '            bDuringWaterRise:= true;\n            WebEvent(8, cWaterRise, 0);\n'),

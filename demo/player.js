@@ -564,11 +564,11 @@ async function finishJob(m) {
       const { events, health, totalTicks } = m.analysis;
       game.analysis = { events, health, totalTicks };
       const info = parseDemo(game.bytes);
-      const turns = buildTurns(events);
+      const turns = buildTurns(events, info);
       const st = computeStats(events, turns, info, new Map(health), totalTicks);
       // a demo that stops with several teams standing (players left, recording cut) has no winner
       game.summary = { winners: st.winners.length === 1 ? [st.winners[0].index] : [], finished: st.winners.length <= 1,
-        turns: turns.length, duration: totalTicks };
+        turns: st.turns, duration: totalTicks };
       game.thumb = makeThumb(m.analysis.preview);
       game.analyzed = true;
       payload = { analysis: game.analysis, summary: game.summary, thumb: game.thumb };
@@ -589,7 +589,7 @@ const analysisError = (game) => `<p class="pad">Analysis failed: ${esc(game.erro
 function applyAnalysis(game) {
   const a = game.analysis;
   S.total = a.totalTicks;
-  S.turns = buildTurns(a.events);
+  S.turns = buildTurns(a.events, S.info);
   S.stats = computeStats(a.events, S.turns, S.info, new Map(a.health), a.totalTicks);
   el.seek.max = S.total; el.seek.disabled = false;
   S.currentTurn = -1;
@@ -642,13 +642,15 @@ function renderTurns() {
     const h = hogById(S.info, t.hog);
     const color = h ? h.team.color : '#888';
     const who = h ? `<b>${esc(h.hog.name)}</b> <span class="dim" title="${esc(h.team.name)}">${esc(h.team.label)}</span>` : 'unknown';
-    let html = `<div class="turn" data-i="${i}" data-tick="${t.tick}"><div class="top"><span class="n">#${t.n}</span>${dot(color)}`
+    let html = `<div class="turn${t.placement ? ' placement' : ''}" data-i="${i}" data-tick="${t.tick}"><div class="top">`
+      + (t.placement ? '<span class="n" title="Placing hedgehogs: the game has not started yet">place</span>' : `<span class="n">#${t.n}</span>`) + dot(color)
       + `<span class="who">${who}</span><span class="wind">${windText(t.wind)}</span><span class="at">${fmt(t.tick)}</span></div>`;
     const extra = t.hogs.slice(1).map((id) => hogById(S.info, id)).filter(Boolean);
     if (extra.length) html += `<div class="sub">switched to ${extra.map((x) => esc(x.hog.name)).join(', ')}</div>`;
     const used = t.ammo.filter((a) => a.type !== 0).map((a) => esc(ammoName(a.type)) + (a.count > 1 ? ` ×${a.count}` : ''));
     if (t.skipped && !used.length) used.push('skipped');
-    html += `<div class="sub">${used.length ? used.join(', ') : 'nothing used'}</div>`;
+    if (t.placement) html += `<div class="sub">${t.ammo.length ? 'placed on the map' : 'not placed in time: put down at random'}</div>`;
+    else html += `<div class="sub">${used.length ? used.join(', ') : 'nothing used'}</div>`;
     for (const v of t.victims.values()) {
       const vh = hogById(S.info, v.hog);
       if (!vh) continue;
@@ -661,6 +663,8 @@ function renderTurns() {
     }
     html += '</div>';
     out.push(html);
+    const next = S.turns[i + 1];
+    if (t.placement && next && !next.placement) out.push(`<div class="marker start" data-tick="${next.tick}">All hedgehogs placed — the game starts · ${fmt(next.tick)}</div>`);
     for (const m of t.after) {
       out.push(m.type === 'sd'
         ? `<div class="marker sd" data-tick="${m.tick}">Sudden Death begins · ${fmt(m.tick)}</div>`
@@ -672,7 +676,7 @@ function renderTurns() {
     out.push(`<div class="marker end">${w.length === 1 ? 'Winner: ' + esc(w[0].label) : w.length ? 'Game ended — still alive: ' + w.map((x) => esc(x.label)).join(', ') : 'Draw'} · ${fmt(S.total)}</div>`);
   }
   el.turns.innerHTML = out.join('');
-  el.turncount.textContent = `(${S.turns.length})`;
+  el.turncount.textContent = `(${S.turns.filter((t) => !t.placement).length})`;
 }
 
 el.turns.addEventListener('click', (e) => {
