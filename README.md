@@ -122,6 +122,9 @@ Limits: 200 screenshots (4 MB each) and 30 videos (200 MB each) per game. A vide
 is shown, pauses and jumps included; if storing it fails it is downloaded instead.
 “⏺ turn” records the whole current turn: it goes to the turn's start, plays at 1× and stops when the next turn begins.
 
+The games list opens with the newest game on top, The Specialists only, and short games hidden (under 5 minutes of
+play: false starts and games that were started again). Each of these can be changed in the filters above the list.
+
 Games table (optional): `STATS_SPREADSHEET_URL` in `.env` is the link of a Google spreadsheet readable by link, with
 the group's seasons and games (`server/sheet.mjs` describes the layout). The server reads it every 10 minutes and
 matches each stored demo to its row: The Specialists, the same theme, the same evening (a game that ends after

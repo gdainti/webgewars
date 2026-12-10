@@ -696,7 +696,13 @@ const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'sho
 
 // The list of games: ordered by the date of the game (newest or oldest first), and narrowed by game
 // type, map theme and winner. The choices offered are the ones that occur in the library.
-const F = { order: localStorage.getItem('hw-order') === 'asc' ? 'asc' : 'desc', script: '', theme: '', winner: '', season: '' };
+// Defaults: newest first, The Specialists only, short games hidden.
+const DEFAULT_SCRIPT = 'The Specialists';
+const F = { order: 'desc', script: DEFAULT_SCRIPT, theme: '', winner: '', season: '', hideShort: localStorage.getItem('hw-short') !== 'show' };
+// A short game: under 5 minutes of play — a false start, or a game that was started again. Before
+// a game is analyzed its length is not known; a file this small cannot hold more than a few turns.
+const SHORT_TICKS = 5 * 60_000, SHORT_BYTES = 10_000;
+const isShort = (g) => (g.summary ? g.summary.duration < SHORT_TICKS : !g.error && g.size < SHORT_BYTES);
 const seasonOf = (g) => (g.table && g.table.season) || 0;
 const scriptOf = (g) => g.script || 'Normal game';
 const winnersOf = (g) => (g.summary ? g.summary.winners.map((i) => playerLabels(g.teams)[i]).filter(Boolean) : []);
@@ -749,16 +755,23 @@ seasonsBody.addEventListener('click', (e) => {
   openGame(game).then(() => { if (tick != null && S.game === game && S.M) seek(tick); });
 });
 
-el.fOrder.onclick = () => { F.order = F.order === 'desc' ? 'asc' : 'desc'; localStorage.setItem('hw-order', F.order); renderGames(); };
-el.fScript.onchange = () => { F.script = el.fScript.value; renderGames(); };
+el.fOrder.onclick = () => { F.order = F.order === 'desc' ? 'asc' : 'desc'; renderGames(); };
+$('f-short').checked = F.hideShort;
+$('f-short').onchange = (e) => { F.hideShort = e.target.checked; localStorage.setItem('hw-short', F.hideShort ? 'hide' : 'show'); renderGames(); };
+el.fScript.onchange = () => { F.script = el.fScript.value; F.scriptChosen = true; renderGames(); };
 el.fTheme.onchange = () => { F.theme = el.fTheme.value; renderGames(); };
 el.fWinner.onchange = () => { F.winner = el.fWinner.value; renderGames(); };
 el.fSeason.onchange = () => { F.season = el.fSeason.value; renderGames(); };
 
 function renderGames() {
+  // the default game type applies only while the library has such games
+  if (F.script === DEFAULT_SCRIPT && !F.scriptChosen && S.games.length && !S.games.some((g) => scriptOf(g) === DEFAULT_SCRIPT)) F.script = '';
   renderFilters();
+  const short = S.games.filter(isShort).length;
+  $('f-short-count').textContent = short ? `(${short})` : '';
   const dir = F.order === 'desc' ? -1 : 1;
   const games = S.games
+    .filter((g) => !(F.hideShort && isShort(g) && g !== S.game))
     .filter((g) => (!F.script || scriptOf(g) === F.script) && (!F.theme || g.theme === F.theme) && (!F.winner || winnersOf(g).includes(F.winner)) && (!F.season || String(seasonOf(g)) === F.season))
     .sort((a, b) => dir * (a.date - b.date) || a.name.localeCompare(b.name));
   el.gamecount.textContent = !S.games.length ? '' : games.length === S.games.length ? `(${games.length})` : `(${games.length}/${S.games.length})`;
