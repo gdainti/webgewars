@@ -39,9 +39,12 @@ while it is played; Esc pauses and frees it, Esc again goes back to the menu.
   The bots are the engine's own. The original runs their thinking on a thread; this build has none,
   so they think inside a game step and the picture can stand still for up to a couple of seconds
   when a bot's turn starts.
-- **Missions** (`demo/missions.js`): the 5 training missions, 15 challenges and 13 scenarios. High
-  scores are not kept: a mission asking the frontend for a saved value is told there is none. The
-  campaigns are not offered.
+- **Missions** (`demo/missions.js`): the 5 training missions, 15 challenges and 13 scenarios.
+- **Campaigns**: A Classic Fairytale and A Space Adventure. The menu lists the missions unlocked so
+  far, worked out as the game's frontend does from the values the scripts save, and marks the ones
+  done; “start this campaign over” forgets the progress.
+- What a mission or campaign keeps between games (high scores, campaign progress, choices made in
+  the story) is kept in the browser's local storage (`hw-var:…`), so it stays on that browser.
 
 ## Demo player (`demo.html`)
 
@@ -107,6 +110,13 @@ toggling music starts a new one.
   reporting more, older analyses are made again in the background by visitors' browsers and the
   server replaces the stored one; until then the older one is shown.
 
+- Weapons: the enemy damage and kills of a turn are put down to the last weapon used in it (a rope
+  or other utility only when nothing else was used), so a mine laid earlier or a fall counts for
+  the weapon of the turn it happened in.
+- A game's statistics also draw each team's health through the game (starting health less damage
+  taken; healing is not reported), with deaths, Sudden Death and the rising water marked: hover to
+  read it, click to go there. A Kills table lists every death and opens the game shortly before it.
+
 ### Screenshots, video and links
 
 - C (or 📷) takes a screenshot; R (or ⏺) records the picture with its sound until R again.
@@ -118,7 +128,7 @@ toggling music starts a new one.
 - The browser that made a screenshot or video can delete it: each browser keeps a secret of its
   own, a hash of which goes into the file name.
 - The address follows the open game (`#g=<first digits of its id>`); “🔗 link” copies one that also
-  holds the moment (`&t=<seconds>`). `#seasons`, `#season=<n>` and `#player=<name>` open those views.
+  holds the moment (`&t=<seconds>`). `#seasons`, `#season=<n>`, `#player=<name>` and `#rivalry=<a>,<b>` open those views.
 
 ### Games table, seasons and players (optional)
 
@@ -141,6 +151,10 @@ when it is missing, unreadable or looks different, the player works without it.
 - **Player page** (`#player=<name>`): seasons, maps, years and weekdays from the table; from the
   demos, numbers against the others, each specialist's damage, kills and survival, head-to-head,
   weapons, records and a list of games.
+- **Rivalries** (`#rivalry=<a>,<b>`): two players against each other — wins, seasons, maps, and
+  from the demos the damage and kills between their hogs, game by game.
+- **Specialists compared** and **Weapons — what works**: every specialist and every weapon over
+  all players. A season's recap hands out **awards**.
 - **How they play** (`server/digest.mjs`, the same code as the page's statistics): per player
   damage, kills and losses per game, hit rate, share of the game spent in front, first bloods,
   time per turn and favourite weapons, plus records that open the game at that moment.
@@ -175,17 +189,19 @@ What `patch-engine.py` changes in the engine:
   zoom, volume, team tags, a preview of the land, `HW_Restored` for keyframes);
 - SDL declarations that disagree with the real signatures, and WebGL differences;
 - bots think inline instead of on a thread;
-- missions asking the frontend for saved values get an empty answer instead of waiting for a reply;
+- missions and campaigns save and read their values through the page (`hw_var_set`, `hw_var_get`
+  in `wasm/shim/shim.c`, `Module.hwSetVar` / `Module.hwGetVar`) instead of asking the frontend;
+- analysis keeps the full-size picture of the land: what the Freezer turns to ice is decided from
+  its pixels, and with the half-size picture a game with ice in it stopped with “Desync detected”;
 - hand-drawn maps: clearing the land around the drawing wrote past the half-size land picture that
   analysis runs with. Such games replay now, slowly when the map is large (an 8192×4096 map
   analyses at about five times real time).
 
 Checks in `wasm/test/` (Node, no browser): `headless.cjs`, `batch.sh` and `turns.mjs` replay demos;
 `snapshot.mjs` checks that a game resumed from keyframes ends exactly like one run straight through;
-`missions.mjs` starts every challenge and scenario; `bots.mjs` plays bots against bots.
+`missions.mjs` starts every challenge, scenario and campaign mission; `bots.mjs` plays bots against bots.
 
-Known limits: a demo replays only on the engine version that recorded it. One stored game stops
-partway with “Desync detected”.
+Known limits: a demo replays only on the engine version that recorded it.
 
 ## Server and deployment
 

@@ -343,11 +343,20 @@ patch('uAI.pas', [
     ("        if not StopThinking then\n            SDL_Delay(100)\n", "        if not StopThinking then\n            {$IFDEF WEBGL}Think:= 0{$ELSE}SDL_Delay(100){$ENDIF}\n"),
 ])
 
-# --- missions ask the game's frontend for saved values (high scores, campaign progress) and wait
-# for the reply. There is no frontend here to reply, so the answer is "nothing saved".
+# --- missions and campaigns keep values with the game's frontend (high scores, campaign progress)
+# and wait for its reply when they ask for one. Here the page keeps them: hw_var_set / hw_var_get
+# (shim.c) hand them to Module.hwSetVar / Module.hwGetVar. kind 0: campaign, 1: mission.
+patch('SDLh.pas', [
+    ('procedure hw_event(kind, a, b, c, d: LongInt); cdecl; external SDLLibName;',
+     'procedure hw_event(kind, a, b, c, d: LongInt); cdecl; external SDLLibName;\n'
+     'procedure hw_var_set(kind: LongInt; name, value: PChar); cdecl; external SDLLibName;\n'
+     'function  hw_var_get(kind: LongInt; name: PChar): PChar; cdecl; external SDLLibName;'),
+])
 patch('uScript.pas', [
-    ("        SendIPCAndWaitReply('V?' + lua_tostring(L, 1) + #0);", "        {$IFDEF WEBGL}CampaignVariable:= ''{$ELSE}SendIPCAndWaitReply('V?' + lua_tostring(L, 1) + #0){$ENDIF};"),
-    ("        SendIPCAndWaitReply('v?' + lua_tostring(L, 1) + #0);", "        {$IFDEF WEBGL}MissionVariable:= ''{$ELSE}SendIPCAndWaitReply('v?' + lua_tostring(L, 1) + #0){$ENDIF};"),
+    ("        SendIPCAndWaitReply('V?' + lua_tostring(L, 1) + #0);", "        {$IFDEF WEBGL}CampaignVariable:= StrPas(hw_var_get(0, lua_tolstring(L, 1, nil))){$ELSE}SendIPCAndWaitReply('V?' + lua_tostring(L, 1) + #0){$ENDIF};"),
+    ("        SendIPCAndWaitReply('v?' + lua_tostring(L, 1) + #0);", "        {$IFDEF WEBGL}MissionVariable:= StrPas(hw_var_get(1, lua_tolstring(L, 1, nil))){$ELSE}SendIPCAndWaitReply('v?' + lua_tostring(L, 1) + #0){$ENDIF};"),
+    ("        SendIPC('V!' + lua_tostring(L, 1) + ' ' + lua_tostring(L, 2) + #0);", "        {$IFDEF WEBGL}hw_var_set(0, lua_tolstring(L, 1, nil), lua_tolstring(L, 2, nil)){$ELSE}SendIPC('V!' + lua_tostring(L, 1) + ' ' + lua_tostring(L, 2) + #0){$ENDIF};"),
+    ("        SendIPC('v!' + lua_tostring(L, 1) + ' ' + lua_tostring(L, 2) + #0);", "        {$IFDEF WEBGL}hw_var_set(1, lua_tolstring(L, 1, nil), lua_tolstring(L, 2, nil)){$ELSE}SendIPC('v!' + lua_tostring(L, 1) + ' ' + lua_tostring(L, 2) + #0){$ENDIF};"),
 ])
 
 # --- hand-drawn maps: clearing the land outside the drawing writes the picture of the land with the
@@ -357,4 +366,12 @@ patch('uScript.pas', [
 patch('uLandGraphics.pas', [
     ("        LandPixels[ty, tx]:= 0;\n        Land[Y + ty, X + tx]:= 0;",
      "        if (cReducedQuality and rqBlurryLand) = 0 then\n            LandPixels[ty, tx]:= 0\n        else\n            LandPixels[ty div 2, tx div 2]:= 0;\n        Land[Y + ty, X + tx]:= 0;"),
+])
+
+# --- analysis (--stats-only) runs with every quality reduction on, among them the half-size picture
+# of the land. The game is not blind to that picture: what the Freezer turns to ice is decided from
+# its pixels, so a game with ice in it went another way than it was played ("Desync detected").
+# Analysis keeps the full-size picture; the other reductions only concern drawing.
+patch('ArgParsers.pas', [
+    ("    cReducedQuality:= $FFFFFFFF xor rqLowRes;", "    cReducedQuality:= $FFFFFFFF xor rqLowRes{$IFDEF WEBGL} xor rqBlurryLand{$ENDIF};"),
 ])

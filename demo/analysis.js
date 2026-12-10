@@ -12,7 +12,8 @@ const DROWNED = 2;
 const WATER_ROSE = 4;
 // 2: deaths say whether the hog drowned and how much health the water took
 // 3: …and whether it was the rising water of Sudden Death
-export const ANALYSIS_VERSION = 3;
+// 4: analysis runs with the full-size land picture (games with ice in them went wrong or stopped)
+export const ANALYSIS_VERSION = 4;
 
 // Turns in which a hog is only put on the map ("Place hedgehogs", or kings in King Mode) are marked
 // `placement` and are not counted: turn.n numbers the turns of the game proper, starting at 1.

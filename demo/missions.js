@@ -33,3 +33,45 @@ export const SCENARIOS = [
   ['The Great Escape', S + 'User_Mission_-_The_Great_Escape.lua'],
   ['Portal', S + 'portal.lua'],
 ];
+
+// The two campaigns: missions in the order of their campaign.ini, numbered from 1 as the scripts
+// number them when they unlock one another.
+const F = 'Missions/Campaign/A_Classic_Fairytale/', A = 'Missions/Campaign/A_Space_Adventure/';
+export const CAMPAIGNS = [
+  { id: 'A_Classic_Fairytale', title: 'A Classic Fairytale', missions: [
+    ['Mission 1: First Blood', F + 'first_blood.lua'], ['Mission 2: The Shadow Falls', F + 'shadow.lua'], ['Mission 3: The Journey Back', F + 'journey.lua'],
+    ['Mission 4: United We Stand', F + 'united.lua'], ['Mission 5: Backstab', F + 'backstab.lua'], ['Mission 6: Dragon\'s Lair', F + 'dragon.lua'],
+    ['Mission 7: Family Reunion', F + 'family.lua'], ['Mission 8: Long Live The Queen', F + 'queen.lua'], ['Mission 9: The Enemy Of My Enemy', F + 'enemy.lua'],
+    ['Mission 10: Epilogue', F + 'epil.lua'],
+  ] },
+  { id: 'A_Space_Adventure', title: 'A Space Adventure', missions: [
+    ['Menu: Spacetrip', A + 'cosmos.lua'], ['Main Mission: The first stop', A + 'moon01.lua'], ['Main Mission: Bad timing', A + 'fruit01.lua'],
+    ['Main Mission: Searching in the dust', A + 'desert01.lua'], ['Main Mission: A frozen adventure', A + 'ice01.lua'], ['Side Mission: Hard flying', A + 'ice02.lua'],
+    ['Side Mission: Running for survival', A + 'desert02.lua'], ['Main Mission: Getting to the device', A + 'fruit02.lua'], ['Main Mission: The last encounter', A + 'death01.lua'],
+    ['Side Mission: Precise shooting', A + 'fruit03.lua'], ['Side Mission: Killing the specialists', A + 'death02.lua'], ['Side Mission: Precise flying', A + 'desert03.lua'],
+    ['Side Mission: Chasing the blue hog', A + 'moon02.lua'], ['Main Mission: The big bang', A + 'final.lua'],
+  ] },
+];
+
+// What a mission or a campaign keeps between games (high scores, campaign progress) lives in the
+// browser's local storage, one entry per value. A campaign's values are shared by its missions.
+const varKey = (scope, name) => `hw-var:${scope}:${name}`;
+export const savedVars = (scope) => ({
+  get: (name) => { try { return localStorage.getItem(varKey(scope, name)) ?? ''; } catch (e) { return ''; } },
+  set: (name, value) => { try { localStorage.setItem(varKey(scope, name), value); } catch (e) { /* not kept */ } },
+  clear: () => { try { for (const k of Object.keys(localStorage)) if (k.startsWith(varKey(scope, ''))) localStorage.removeItem(k); } catch (e) { /* nothing to clear */ } },
+});
+
+/**
+ * The missions of a campaign that can be played now, as the game's frontend works it out from the
+ * values the scripts save: either "Progress" (missions done, in order) or a list the scripts keep
+ * themselves ("UnlockedMissions", "Mission1"…). [{ n, title, script, won }], newest first.
+ */
+export function campaignMissions(campaign, vars = savedVars('c:' + campaign.id)) {
+  const count = campaign.missions.length;
+  const progress = parseInt(vars.get('Progress'), 10) || 0, unlocked = parseInt(vars.get('UnlockedMissions'), 10) || 0;
+  const numbers = [];
+  if (unlocked > 0) for (let i = 1; i <= unlocked; i++) { const n = parseInt(vars.get('Mission' + i), 10); if (n >= 1 && n <= count) numbers.push(n); }
+  else for (let n = Math.min(progress + 1, count); n >= 1; n--) numbers.push(n);
+  return numbers.map((n) => ({ n, title: campaign.missions[n - 1][0], script: campaign.missions[n - 1][1], won: vars.get(`Mission${n}Won`) === 'true' }));
+}

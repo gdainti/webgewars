@@ -1046,7 +1046,8 @@ function watch(ms) {
 
 function pump() {
   if (Q.current) return;
-  const pending = (g) => !g.analyzed && !g.error;
+  // a game an older engine build could not replay is tried again with a newer one
+  const pending = (g) => !g.analyzed && (!g.error || ((g.error.version || 1) < ANALYSIS_VERSION && !g.redoFailed));
   // an analysis made by an older engine build is made again, in the background, and replaced
   const outdated = (g) => g.analyzed && (g.analysisVersion || 1) < ANALYSIS_VERSION && !g.redoFailed;
   const byDate = [...S.games].sort((a, b) => b.date - a.date);
@@ -1097,8 +1098,9 @@ async function finishJob(m) {
       renderGames(); pump();
       return;
     } else if (m.error) {
-      game.error = { message: m.error, log: m.log || [] };
-      payload = { error: m.error };
+      game.error = { message: m.error, log: m.log || [], version: ANALYSIS_VERSION };
+      game.redoFailed = true;
+      payload = { error: m.error, version: ANALYSIS_VERSION };
       Q.worker?.terminate(); Q.worker = null;   // the engine instance is in an unknown state
     } else {
       const { events, health, totalTicks } = m.analysis;

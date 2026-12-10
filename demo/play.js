@@ -2,7 +2,7 @@
 // The mission is started the way the game's frontend starts it (mission.js); from then on the engine
 // takes the keyboard and the mouse itself, as in the desktop game.
 import { missionSetup, gameSetup, THEMES, STYLES } from './mission.js';
-import { CHALLENGES, SCENARIOS } from './missions.js';
+import { CHALLENGES, SCENARIOS, CAMPAIGNS, campaignMissions, savedVars } from './missions.js';
 
 // [group, [[title, script], …]]: the missions that come with the game and run here
 const MISSIONS = [
@@ -29,8 +29,30 @@ for (const [group, list] of MISSIONS) {
   for (const [title, script] of list) {
     const b = document.createElement('button');
     b.textContent = title;
-    b.onclick = () => start(title, () => missionSetup(script));
+    // what the mission keeps (a high score) is kept under its script
+    b.onclick = () => start(title, () => missionSetup(script), 'The mission is over.', 'm:' + script);
     el.missions.append(b);
+  }
+}
+
+// ---- campaigns: the missions unlocked so far, from the progress the scripts save in this browser
+for (const campaign of CAMPAIGNS) {
+  const scope = 'c:' + campaign.id, list = campaignMissions(campaign);
+  const h = document.createElement('h3');
+  const done = list.filter((m) => m.won).length;
+  h.textContent = `Campaign: ${campaign.title}` + (done ? ` — ${done} of ${campaign.missions.length} done` : '');
+  el.missions.append(h);
+  for (const m of list) {
+    const b = document.createElement('button');
+    b.textContent = (m.won ? '✓ ' : '') + m.title;
+    b.onclick = () => start(m.title, () => missionSetup(m.script), 'The mission is over.', scope);
+    el.missions.append(b);
+  }
+  if (list.length > 1 || done) {
+    const reset = document.createElement('a');
+    reset.href = '#'; reset.textContent = 'start this campaign over';
+    reset.onclick = (e) => { e.preventDefault(); if (confirm(`Forget the progress in ${campaign.title}?`)) { savedVars(scope).clear(); location.reload(); } };
+    el.missions.append(reset);
   }
 }
 
@@ -69,8 +91,11 @@ function overlay(text, { error = false, buttons = [] } = {}) {
 }
 
 let endText = 'The mission is over.';
-async function start(title, setup, ended = 'The mission is over.') {
+async function start(title, setup, ended = 'The mission is over.', scope = null) {
   endText = ended;
+  // values the scripts keep between games: a campaign's are shared by its missions (kind 0), a
+  // mission's own are its high scores (kind 1)
+  const vars = scope ? savedVars(scope) : null, own = scope && scope.startsWith('c:') ? savedVars('m:' + title) : vars;
   try {
     el.menu.style.display = 'none';
     for (const [name, label] of [['hwdata', 'Loading game data…'], ['hwsounds', 'Loading sounds…']]) {
@@ -87,7 +112,9 @@ async function start(title, setup, ended = 'The mission is over.') {
     el.stage.style.display = 'block';
     const log = [];
     const keep = (s) => { log.push(s); if (log.length > 300) log.splice(0, 150); };
-    const engine = await createHWEngine({ canvas, locateFile: (p) => 'demo/engine/' + p, print: keep, printErr: keep });
+    const engine = await createHWEngine({ canvas, locateFile: (p) => 'demo/engine/' + p, print: keep, printErr: keep,
+      hwGetVar: (kind, name) => { const v = kind === 0 ? vars : own; return v ? v.get(name) : ''; },
+      hwSetVar: (kind, name, value) => { const v = kind === 0 ? vars : own; if (v) v.set(name, value); } });
     for (const name of ['hwdata', 'hwsounds']) hwMountData(engine, packs[name].index, packs[name].blob);
     engine.FS.writeFile('/mission.hws', setup());
     engine.callMain(['/mission.hws', '--prefix', '/Data', '--user-prefix', '/user', '--nomusic',

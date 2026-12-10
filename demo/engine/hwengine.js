@@ -460,10 +460,10 @@ async function createWasm() {
   // performing other necessary setup
   /** @param {WebAssembly.Module=} module*/ function receiveInstance(instance, module) {
     wasmExports = instance.exports;
-    wasmMemory = wasmExports["Xe"];
+    wasmMemory = wasmExports["Ze"];
     updateMemoryViews();
-    wasmTable = wasmExports["mf"];
-    addOnInit(wasmExports["Ye"]);
+    wasmTable = wasmExports["of"];
+    addOnInit(wasmExports["_e"]);
     removeRunDependency("wasm-instantiate");
     return wasmExports;
   }
@@ -514,7 +514,7 @@ var tempI64;
 // end include: runtime_debug.js
 // === Body ===
 var ASM_CONSTS = {
-  1090446: $0 => {
+  1090347: $0 => {
     var str = UTF8ToString($0) + "\n\n" + "Abort/Retry/Ignore/AlwaysIgnore? [ariA] :";
     var reply = window.prompt(str, "i");
     if (reply === null) {
@@ -522,7 +522,7 @@ var ASM_CONSTS = {
     }
     return allocate(intArrayFromString(reply), "i8", ALLOC_NORMAL);
   },
-  1090671: () => {
+  1090572: () => {
     if (typeof (AudioContext) !== "undefined") {
       return true;
     } else if (typeof (webkitAudioContext) !== "undefined") {
@@ -530,7 +530,7 @@ var ASM_CONSTS = {
     }
     return false;
   },
-  1090818: () => {
+  1090719: () => {
     if ((typeof (navigator.mediaDevices) !== "undefined") && (typeof (navigator.mediaDevices.getUserMedia) !== "undefined")) {
       return true;
     } else if (typeof (navigator.webkitGetUserMedia) !== "undefined") {
@@ -538,7 +538,7 @@ var ASM_CONSTS = {
     }
     return false;
   },
-  1091052: $0 => {
+  1090953: $0 => {
     if (typeof (Module["SDL2"]) === "undefined") {
       Module["SDL2"] = {};
     }
@@ -562,11 +562,11 @@ var ASM_CONSTS = {
     }
     return SDL2.audioContext === undefined ? -1 : 0;
   },
-  1091604: () => {
+  1091505: () => {
     var SDL2 = Module["SDL2"];
     return SDL2.audioContext.sampleRate;
   },
-  1091672: ($0, $1, $2, $3) => {
+  1091573: ($0, $1, $2, $3) => {
     var SDL2 = Module["SDL2"];
     var have_microphone = function(stream) {
       if (SDL2.capture.silenceTimer !== undefined) {
@@ -608,7 +608,7 @@ var ASM_CONSTS = {
       }, have_microphone, no_microphone);
     }
   },
-  1093365: ($0, $1, $2, $3) => {
+  1093266: ($0, $1, $2, $3) => {
     var SDL2 = Module["SDL2"];
     SDL2.audio.scriptProcessorNode = SDL2.audioContext["createScriptProcessor"]($1, 0, $0);
     SDL2.audio.scriptProcessorNode["onaudioprocess"] = function(e) {
@@ -640,7 +640,7 @@ var ASM_CONSTS = {
       SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1e3);
     }
   },
-  1094540: ($0, $1) => {
+  1094441: ($0, $1) => {
     var SDL2 = Module["SDL2"];
     var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels;
     for (var c = 0; c < numChannels; ++c) {
@@ -659,7 +659,7 @@ var ASM_CONSTS = {
       }
     }
   },
-  1095145: ($0, $1) => {
+  1095046: ($0, $1) => {
     var SDL2 = Module["SDL2"];
     var buf = $0 >>> 2;
     var numChannels = SDL2.audio.currentOutputBuffer["numberOfChannels"];
@@ -673,7 +673,7 @@ var ASM_CONSTS = {
       }
     }
   },
-  1095634: $0 => {
+  1095535: $0 => {
     var SDL2 = Module["SDL2"];
     if ($0) {
       if (SDL2.capture.silenceTimer !== undefined) {
@@ -707,7 +707,7 @@ var ASM_CONSTS = {
       SDL2.audioContext = undefined;
     }
   },
-  1096640: ($0, $1, $2) => {
+  1096541: ($0, $1, $2) => {
     var w = $0;
     var h = $1;
     var pixels = $2;
@@ -778,7 +778,7 @@ var ASM_CONSTS = {
     }
     SDL2.ctx.putImageData(SDL2.image, 0, 0);
   },
-  1098108: ($0, $1, $2, $3, $4) => {
+  1098009: ($0, $1, $2, $3, $4) => {
     var w = $0;
     var h = $1;
     var hot_x = $2;
@@ -815,18 +815,18 @@ var ASM_CONSTS = {
     stringToUTF8(url, urlBuf, url.length + 1);
     return urlBuf;
   },
-  1099096: $0 => {
+  1098997: $0 => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = UTF8ToString($0);
     }
   },
-  1099179: () => {
+  1099080: () => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = "none";
     }
   },
-  1099248: () => window.innerWidth,
-  1099278: () => window.innerHeight
+  1099149: () => window.innerWidth,
+  1099179: () => window.innerHeight
 };
 
 function hw_event(kind, a, b, c, d) {
@@ -842,6 +842,15 @@ function hw_stub_gl() {
       return nop;
     }
   });
+}
+
+function hw_var_set(kind, name, value) {
+  if (Module.hwSetVar) Module.hwSetVar(kind, UTF8ToString(name), UTF8ToString(value));
+}
+
+function hw_var_read(kind, name, out, size) {
+  var v = Module.hwGetVar ? Module.hwGetVar(kind, UTF8ToString(name)) : "";
+  stringToUTF8(v == null ? "" : String(v), out, size);
 }
 
 // end include: preamble.js
@@ -10743,321 +10752,323 @@ for (/**@suppress{duplicate}*/ var i = 0; i <= 288; ++i) {
 
 var wasmImports = {
   /** @export */ a: ___assert_fail,
-  /** @export */ We: ___syscall__newselect,
-  /** @export */ Ve: ___syscall_bind,
-  /** @export */ Ue: ___syscall_connect,
-  /** @export */ Te: ___syscall_dup3,
-  /** @export */ Se: ___syscall_faccessat,
+  /** @export */ Ye: ___syscall__newselect,
+  /** @export */ Xe: ___syscall_bind,
+  /** @export */ We: ___syscall_connect,
+  /** @export */ Ve: ___syscall_dup3,
+  /** @export */ Ue: ___syscall_faccessat,
   /** @export */ n: ___syscall_fcntl64,
-  /** @export */ Re: ___syscall_fstat64,
-  /** @export */ Qe: ___syscall_getcwd,
-  /** @export */ Pe: ___syscall_getdents64,
-  /** @export */ Oe: ___syscall_ioctl,
-  /** @export */ Ne: ___syscall_listen,
-  /** @export */ Me: ___syscall_lstat64,
-  /** @export */ Le: ___syscall_mkdirat,
-  /** @export */ Ke: ___syscall_newfstatat,
-  /** @export */ xa: ___syscall_openat,
-  /** @export */ Je: ___syscall_readlinkat,
-  /** @export */ Ie: ___syscall_recvfrom,
-  /** @export */ He: ___syscall_rmdir,
-  /** @export */ Ge: ___syscall_sendto,
-  /** @export */ Fe: ___syscall_socket,
-  /** @export */ Ee: ___syscall_stat64,
-  /** @export */ De: ___syscall_unlinkat,
-  /** @export */ ze: __abort_js,
-  /** @export */ ye: __emscripten_lookup_name,
-  /** @export */ xe: __emscripten_memcpy_js,
-  /** @export */ we: __emscripten_throw_longjmp,
-  /** @export */ Ca: __mktime_js,
-  /** @export */ Ba: __mmap_js,
-  /** @export */ Aa: __munmap_js,
-  /** @export */ ve: __tzset_js,
-  /** @export */ ue: _eglBindAPI,
-  /** @export */ te: _eglChooseConfig,
-  /** @export */ se: _eglCreateContext,
-  /** @export */ re: _eglCreateWindowSurface,
-  /** @export */ qe: _eglDestroyContext,
-  /** @export */ pe: _eglDestroySurface,
-  /** @export */ oe: _eglGetConfigAttrib,
-  /** @export */ va: _eglGetDisplay,
-  /** @export */ ne: _eglGetError,
-  /** @export */ me: _eglInitialize,
-  /** @export */ le: _eglMakeCurrent,
-  /** @export */ ke: _eglQueryString,
-  /** @export */ je: _eglSwapBuffers,
-  /** @export */ ie: _eglSwapInterval,
-  /** @export */ he: _eglTerminate,
-  /** @export */ ge: _eglWaitGL,
-  /** @export */ fe: _eglWaitNative,
-  /** @export */ ee: _emscripten_asm_const_int,
+  /** @export */ Te: ___syscall_fstat64,
+  /** @export */ Se: ___syscall_getcwd,
+  /** @export */ Re: ___syscall_getdents64,
+  /** @export */ Qe: ___syscall_ioctl,
+  /** @export */ Pe: ___syscall_listen,
+  /** @export */ Oe: ___syscall_lstat64,
+  /** @export */ Ne: ___syscall_mkdirat,
+  /** @export */ Me: ___syscall_newfstatat,
+  /** @export */ ya: ___syscall_openat,
+  /** @export */ Le: ___syscall_readlinkat,
+  /** @export */ Ke: ___syscall_recvfrom,
+  /** @export */ Je: ___syscall_rmdir,
+  /** @export */ Ie: ___syscall_sendto,
+  /** @export */ He: ___syscall_socket,
+  /** @export */ Ge: ___syscall_stat64,
+  /** @export */ Fe: ___syscall_unlinkat,
+  /** @export */ Be: __abort_js,
+  /** @export */ Ae: __emscripten_lookup_name,
+  /** @export */ ze: __emscripten_memcpy_js,
+  /** @export */ ye: __emscripten_throw_longjmp,
+  /** @export */ Da: __mktime_js,
+  /** @export */ Ca: __mmap_js,
+  /** @export */ Ba: __munmap_js,
+  /** @export */ xe: __tzset_js,
+  /** @export */ we: _eglBindAPI,
+  /** @export */ ve: _eglChooseConfig,
+  /** @export */ ue: _eglCreateContext,
+  /** @export */ te: _eglCreateWindowSurface,
+  /** @export */ se: _eglDestroyContext,
+  /** @export */ re: _eglDestroySurface,
+  /** @export */ qe: _eglGetConfigAttrib,
+  /** @export */ wa: _eglGetDisplay,
+  /** @export */ pe: _eglGetError,
+  /** @export */ oe: _eglInitialize,
+  /** @export */ ne: _eglMakeCurrent,
+  /** @export */ me: _eglQueryString,
+  /** @export */ le: _eglSwapBuffers,
+  /** @export */ ke: _eglSwapInterval,
+  /** @export */ je: _eglTerminate,
+  /** @export */ ie: _eglWaitGL,
+  /** @export */ he: _eglWaitNative,
+  /** @export */ ge: _emscripten_asm_const_int,
   /** @export */ h: _emscripten_asm_const_int_sync_on_main_thread,
-  /** @export */ ua: _emscripten_asm_const_ptr_sync_on_main_thread,
-  /** @export */ ta: _emscripten_date_now,
-  /** @export */ de: _emscripten_exit_fullscreen,
-  /** @export */ ce: _emscripten_exit_pointerlock,
+  /** @export */ va: _emscripten_asm_const_ptr_sync_on_main_thread,
+  /** @export */ ua: _emscripten_date_now,
+  /** @export */ fe: _emscripten_exit_fullscreen,
+  /** @export */ ee: _emscripten_exit_pointerlock,
   /** @export */ w: _emscripten_get_device_pixel_ratio,
   /** @export */ r: _emscripten_get_element_css_size,
-  /** @export */ sa: _emscripten_get_gamepad_status,
-  /** @export */ be: _emscripten_get_heap_max,
-  /** @export */ ra: _emscripten_get_now,
-  /** @export */ ae: _emscripten_get_num_gamepads,
-  /** @export */ $d: _emscripten_get_preloaded_image_data_from_FILE,
-  /** @export */ _d: _emscripten_get_screen_size,
-  /** @export */ Zd: _emscripten_glActiveTexture,
-  /** @export */ Yd: _emscripten_glAttachShader,
-  /** @export */ Xd: _emscripten_glBeginQueryEXT,
-  /** @export */ Wd: _emscripten_glBindAttribLocation,
-  /** @export */ Vd: _emscripten_glBindBuffer,
-  /** @export */ Ud: _emscripten_glBindFramebuffer,
-  /** @export */ Td: _emscripten_glBindRenderbuffer,
-  /** @export */ Sd: _emscripten_glBindTexture,
-  /** @export */ Rd: _emscripten_glBindVertexArrayOES,
-  /** @export */ Qd: _emscripten_glBlendColor,
-  /** @export */ Pd: _emscripten_glBlendEquation,
-  /** @export */ Od: _emscripten_glBlendEquationSeparate,
-  /** @export */ Nd: _emscripten_glBlendFunc,
-  /** @export */ Md: _emscripten_glBlendFuncSeparate,
-  /** @export */ Ld: _emscripten_glBufferData,
-  /** @export */ Kd: _emscripten_glBufferSubData,
-  /** @export */ Jd: _emscripten_glCheckFramebufferStatus,
-  /** @export */ Id: _emscripten_glClear,
-  /** @export */ Hd: _emscripten_glClearColor,
-  /** @export */ Gd: _emscripten_glClearDepthf,
-  /** @export */ Fd: _emscripten_glClearStencil,
-  /** @export */ Ed: _emscripten_glClipControlEXT,
-  /** @export */ Dd: _emscripten_glColorMask,
-  /** @export */ Cd: _emscripten_glCompileShader,
-  /** @export */ Bd: _emscripten_glCompressedTexImage2D,
-  /** @export */ Ad: _emscripten_glCompressedTexSubImage2D,
-  /** @export */ zd: _emscripten_glCopyTexImage2D,
-  /** @export */ yd: _emscripten_glCopyTexSubImage2D,
-  /** @export */ xd: _emscripten_glCreateProgram,
-  /** @export */ wd: _emscripten_glCreateShader,
-  /** @export */ vd: _emscripten_glCullFace,
-  /** @export */ ud: _emscripten_glDeleteBuffers,
-  /** @export */ td: _emscripten_glDeleteFramebuffers,
-  /** @export */ sd: _emscripten_glDeleteProgram,
-  /** @export */ rd: _emscripten_glDeleteQueriesEXT,
-  /** @export */ qd: _emscripten_glDeleteRenderbuffers,
-  /** @export */ pd: _emscripten_glDeleteShader,
-  /** @export */ od: _emscripten_glDeleteTextures,
-  /** @export */ nd: _emscripten_glDeleteVertexArraysOES,
-  /** @export */ md: _emscripten_glDepthFunc,
-  /** @export */ ld: _emscripten_glDepthMask,
-  /** @export */ kd: _emscripten_glDepthRangef,
-  /** @export */ jd: _emscripten_glDetachShader,
-  /** @export */ id: _emscripten_glDisable,
-  /** @export */ hd: _emscripten_glDisableVertexAttribArray,
-  /** @export */ gd: _emscripten_glDrawArrays,
-  /** @export */ fd: _emscripten_glDrawArraysInstancedANGLE,
-  /** @export */ ed: _emscripten_glDrawBuffersWEBGL,
-  /** @export */ dd: _emscripten_glDrawElements,
-  /** @export */ cd: _emscripten_glDrawElementsInstancedANGLE,
-  /** @export */ bd: _emscripten_glEnable,
-  /** @export */ ad: _emscripten_glEnableVertexAttribArray,
-  /** @export */ $c: _emscripten_glEndQueryEXT,
-  /** @export */ _c: _emscripten_glFinish,
-  /** @export */ Zc: _emscripten_glFlush,
-  /** @export */ Yc: _emscripten_glFramebufferRenderbuffer,
-  /** @export */ Xc: _emscripten_glFramebufferTexture2D,
-  /** @export */ Wc: _emscripten_glFrontFace,
-  /** @export */ Vc: _emscripten_glGenBuffers,
-  /** @export */ Uc: _emscripten_glGenFramebuffers,
-  /** @export */ Tc: _emscripten_glGenQueriesEXT,
-  /** @export */ Sc: _emscripten_glGenRenderbuffers,
-  /** @export */ Rc: _emscripten_glGenTextures,
-  /** @export */ Qc: _emscripten_glGenVertexArraysOES,
-  /** @export */ Pc: _emscripten_glGenerateMipmap,
-  /** @export */ Oc: _emscripten_glGetActiveAttrib,
-  /** @export */ Nc: _emscripten_glGetActiveUniform,
-  /** @export */ Mc: _emscripten_glGetAttachedShaders,
-  /** @export */ Lc: _emscripten_glGetAttribLocation,
-  /** @export */ Kc: _emscripten_glGetBooleanv,
-  /** @export */ Jc: _emscripten_glGetBufferParameteriv,
-  /** @export */ Ic: _emscripten_glGetError,
-  /** @export */ Hc: _emscripten_glGetFloatv,
-  /** @export */ Gc: _emscripten_glGetFramebufferAttachmentParameteriv,
-  /** @export */ Fc: _emscripten_glGetIntegerv,
-  /** @export */ Ec: _emscripten_glGetProgramInfoLog,
-  /** @export */ Dc: _emscripten_glGetProgramiv,
-  /** @export */ Cc: _emscripten_glGetQueryObjecti64vEXT,
-  /** @export */ Bc: _emscripten_glGetQueryObjectivEXT,
-  /** @export */ Ac: _emscripten_glGetQueryObjectui64vEXT,
-  /** @export */ zc: _emscripten_glGetQueryObjectuivEXT,
-  /** @export */ yc: _emscripten_glGetQueryivEXT,
-  /** @export */ xc: _emscripten_glGetRenderbufferParameteriv,
-  /** @export */ wc: _emscripten_glGetShaderInfoLog,
-  /** @export */ vc: _emscripten_glGetShaderPrecisionFormat,
-  /** @export */ uc: _emscripten_glGetShaderSource,
-  /** @export */ tc: _emscripten_glGetShaderiv,
-  /** @export */ sc: _emscripten_glGetString,
-  /** @export */ rc: _emscripten_glGetTexParameterfv,
-  /** @export */ qc: _emscripten_glGetTexParameteriv,
-  /** @export */ pc: _emscripten_glGetUniformLocation,
-  /** @export */ oc: _emscripten_glGetUniformfv,
-  /** @export */ nc: _emscripten_glGetUniformiv,
-  /** @export */ mc: _emscripten_glGetVertexAttribPointerv,
-  /** @export */ lc: _emscripten_glGetVertexAttribfv,
-  /** @export */ kc: _emscripten_glGetVertexAttribiv,
-  /** @export */ jc: _emscripten_glHint,
-  /** @export */ ic: _emscripten_glIsBuffer,
-  /** @export */ hc: _emscripten_glIsEnabled,
-  /** @export */ gc: _emscripten_glIsFramebuffer,
-  /** @export */ fc: _emscripten_glIsProgram,
-  /** @export */ ec: _emscripten_glIsQueryEXT,
-  /** @export */ dc: _emscripten_glIsRenderbuffer,
-  /** @export */ cc: _emscripten_glIsShader,
-  /** @export */ bc: _emscripten_glIsTexture,
-  /** @export */ ac: _emscripten_glIsVertexArrayOES,
-  /** @export */ $b: _emscripten_glLineWidth,
-  /** @export */ _b: _emscripten_glLinkProgram,
-  /** @export */ Zb: _emscripten_glPixelStorei,
-  /** @export */ Yb: _emscripten_glPolygonModeWEBGL,
-  /** @export */ Xb: _emscripten_glPolygonOffset,
-  /** @export */ Wb: _emscripten_glPolygonOffsetClampEXT,
-  /** @export */ Vb: _emscripten_glQueryCounterEXT,
-  /** @export */ Ub: _emscripten_glReadPixels,
-  /** @export */ Tb: _emscripten_glReleaseShaderCompiler,
-  /** @export */ Sb: _emscripten_glRenderbufferStorage,
-  /** @export */ Rb: _emscripten_glSampleCoverage,
-  /** @export */ Qb: _emscripten_glScissor,
-  /** @export */ Pb: _emscripten_glShaderBinary,
-  /** @export */ Ob: _emscripten_glShaderSource,
-  /** @export */ Nb: _emscripten_glStencilFunc,
-  /** @export */ Mb: _emscripten_glStencilFuncSeparate,
-  /** @export */ Lb: _emscripten_glStencilMask,
-  /** @export */ Kb: _emscripten_glStencilMaskSeparate,
-  /** @export */ Jb: _emscripten_glStencilOp,
-  /** @export */ Ib: _emscripten_glStencilOpSeparate,
-  /** @export */ Hb: _emscripten_glTexImage2D,
-  /** @export */ Gb: _emscripten_glTexParameterf,
-  /** @export */ Fb: _emscripten_glTexParameterfv,
-  /** @export */ Eb: _emscripten_glTexParameteri,
-  /** @export */ Db: _emscripten_glTexParameteriv,
-  /** @export */ Cb: _emscripten_glTexSubImage2D,
-  /** @export */ Bb: _emscripten_glUniform1f,
-  /** @export */ Ab: _emscripten_glUniform1fv,
-  /** @export */ zb: _emscripten_glUniform1i,
-  /** @export */ yb: _emscripten_glUniform1iv,
-  /** @export */ xb: _emscripten_glUniform2f,
-  /** @export */ wb: _emscripten_glUniform2fv,
-  /** @export */ vb: _emscripten_glUniform2i,
-  /** @export */ ub: _emscripten_glUniform2iv,
-  /** @export */ tb: _emscripten_glUniform3f,
-  /** @export */ sb: _emscripten_glUniform3fv,
-  /** @export */ rb: _emscripten_glUniform3i,
-  /** @export */ qb: _emscripten_glUniform3iv,
-  /** @export */ pb: _emscripten_glUniform4f,
-  /** @export */ ob: _emscripten_glUniform4fv,
-  /** @export */ nb: _emscripten_glUniform4i,
-  /** @export */ mb: _emscripten_glUniform4iv,
-  /** @export */ lb: _emscripten_glUniformMatrix2fv,
-  /** @export */ kb: _emscripten_glUniformMatrix3fv,
-  /** @export */ jb: _emscripten_glUniformMatrix4fv,
-  /** @export */ ib: _emscripten_glUseProgram,
-  /** @export */ hb: _emscripten_glValidateProgram,
-  /** @export */ gb: _emscripten_glVertexAttrib1f,
-  /** @export */ fb: _emscripten_glVertexAttrib1fv,
-  /** @export */ eb: _emscripten_glVertexAttrib2f,
-  /** @export */ db: _emscripten_glVertexAttrib2fv,
-  /** @export */ cb: _emscripten_glVertexAttrib3f,
-  /** @export */ bb: _emscripten_glVertexAttrib3fv,
-  /** @export */ ab: _emscripten_glVertexAttrib4f,
-  /** @export */ $a: _emscripten_glVertexAttrib4fv,
-  /** @export */ _a: _emscripten_glVertexAttribDivisorANGLE,
-  /** @export */ Za: _emscripten_glVertexAttribPointer,
-  /** @export */ Ya: _emscripten_glViewport,
+  /** @export */ ta: _emscripten_get_gamepad_status,
+  /** @export */ de: _emscripten_get_heap_max,
+  /** @export */ sa: _emscripten_get_now,
+  /** @export */ ce: _emscripten_get_num_gamepads,
+  /** @export */ be: _emscripten_get_preloaded_image_data_from_FILE,
+  /** @export */ ae: _emscripten_get_screen_size,
+  /** @export */ $d: _emscripten_glActiveTexture,
+  /** @export */ _d: _emscripten_glAttachShader,
+  /** @export */ Zd: _emscripten_glBeginQueryEXT,
+  /** @export */ Yd: _emscripten_glBindAttribLocation,
+  /** @export */ Xd: _emscripten_glBindBuffer,
+  /** @export */ Wd: _emscripten_glBindFramebuffer,
+  /** @export */ Vd: _emscripten_glBindRenderbuffer,
+  /** @export */ Ud: _emscripten_glBindTexture,
+  /** @export */ Td: _emscripten_glBindVertexArrayOES,
+  /** @export */ Sd: _emscripten_glBlendColor,
+  /** @export */ Rd: _emscripten_glBlendEquation,
+  /** @export */ Qd: _emscripten_glBlendEquationSeparate,
+  /** @export */ Pd: _emscripten_glBlendFunc,
+  /** @export */ Od: _emscripten_glBlendFuncSeparate,
+  /** @export */ Nd: _emscripten_glBufferData,
+  /** @export */ Md: _emscripten_glBufferSubData,
+  /** @export */ Ld: _emscripten_glCheckFramebufferStatus,
+  /** @export */ Kd: _emscripten_glClear,
+  /** @export */ Jd: _emscripten_glClearColor,
+  /** @export */ Id: _emscripten_glClearDepthf,
+  /** @export */ Hd: _emscripten_glClearStencil,
+  /** @export */ Gd: _emscripten_glClipControlEXT,
+  /** @export */ Fd: _emscripten_glColorMask,
+  /** @export */ Ed: _emscripten_glCompileShader,
+  /** @export */ Dd: _emscripten_glCompressedTexImage2D,
+  /** @export */ Cd: _emscripten_glCompressedTexSubImage2D,
+  /** @export */ Bd: _emscripten_glCopyTexImage2D,
+  /** @export */ Ad: _emscripten_glCopyTexSubImage2D,
+  /** @export */ zd: _emscripten_glCreateProgram,
+  /** @export */ yd: _emscripten_glCreateShader,
+  /** @export */ xd: _emscripten_glCullFace,
+  /** @export */ wd: _emscripten_glDeleteBuffers,
+  /** @export */ vd: _emscripten_glDeleteFramebuffers,
+  /** @export */ ud: _emscripten_glDeleteProgram,
+  /** @export */ td: _emscripten_glDeleteQueriesEXT,
+  /** @export */ sd: _emscripten_glDeleteRenderbuffers,
+  /** @export */ rd: _emscripten_glDeleteShader,
+  /** @export */ qd: _emscripten_glDeleteTextures,
+  /** @export */ pd: _emscripten_glDeleteVertexArraysOES,
+  /** @export */ od: _emscripten_glDepthFunc,
+  /** @export */ nd: _emscripten_glDepthMask,
+  /** @export */ md: _emscripten_glDepthRangef,
+  /** @export */ ld: _emscripten_glDetachShader,
+  /** @export */ kd: _emscripten_glDisable,
+  /** @export */ jd: _emscripten_glDisableVertexAttribArray,
+  /** @export */ id: _emscripten_glDrawArrays,
+  /** @export */ hd: _emscripten_glDrawArraysInstancedANGLE,
+  /** @export */ gd: _emscripten_glDrawBuffersWEBGL,
+  /** @export */ fd: _emscripten_glDrawElements,
+  /** @export */ ed: _emscripten_glDrawElementsInstancedANGLE,
+  /** @export */ dd: _emscripten_glEnable,
+  /** @export */ cd: _emscripten_glEnableVertexAttribArray,
+  /** @export */ bd: _emscripten_glEndQueryEXT,
+  /** @export */ ad: _emscripten_glFinish,
+  /** @export */ $c: _emscripten_glFlush,
+  /** @export */ _c: _emscripten_glFramebufferRenderbuffer,
+  /** @export */ Zc: _emscripten_glFramebufferTexture2D,
+  /** @export */ Yc: _emscripten_glFrontFace,
+  /** @export */ Xc: _emscripten_glGenBuffers,
+  /** @export */ Wc: _emscripten_glGenFramebuffers,
+  /** @export */ Vc: _emscripten_glGenQueriesEXT,
+  /** @export */ Uc: _emscripten_glGenRenderbuffers,
+  /** @export */ Tc: _emscripten_glGenTextures,
+  /** @export */ Sc: _emscripten_glGenVertexArraysOES,
+  /** @export */ Rc: _emscripten_glGenerateMipmap,
+  /** @export */ Qc: _emscripten_glGetActiveAttrib,
+  /** @export */ Pc: _emscripten_glGetActiveUniform,
+  /** @export */ Oc: _emscripten_glGetAttachedShaders,
+  /** @export */ Nc: _emscripten_glGetAttribLocation,
+  /** @export */ Mc: _emscripten_glGetBooleanv,
+  /** @export */ Lc: _emscripten_glGetBufferParameteriv,
+  /** @export */ Kc: _emscripten_glGetError,
+  /** @export */ Jc: _emscripten_glGetFloatv,
+  /** @export */ Ic: _emscripten_glGetFramebufferAttachmentParameteriv,
+  /** @export */ Hc: _emscripten_glGetIntegerv,
+  /** @export */ Gc: _emscripten_glGetProgramInfoLog,
+  /** @export */ Fc: _emscripten_glGetProgramiv,
+  /** @export */ Ec: _emscripten_glGetQueryObjecti64vEXT,
+  /** @export */ Dc: _emscripten_glGetQueryObjectivEXT,
+  /** @export */ Cc: _emscripten_glGetQueryObjectui64vEXT,
+  /** @export */ Bc: _emscripten_glGetQueryObjectuivEXT,
+  /** @export */ Ac: _emscripten_glGetQueryivEXT,
+  /** @export */ zc: _emscripten_glGetRenderbufferParameteriv,
+  /** @export */ yc: _emscripten_glGetShaderInfoLog,
+  /** @export */ xc: _emscripten_glGetShaderPrecisionFormat,
+  /** @export */ wc: _emscripten_glGetShaderSource,
+  /** @export */ vc: _emscripten_glGetShaderiv,
+  /** @export */ uc: _emscripten_glGetString,
+  /** @export */ tc: _emscripten_glGetTexParameterfv,
+  /** @export */ sc: _emscripten_glGetTexParameteriv,
+  /** @export */ rc: _emscripten_glGetUniformLocation,
+  /** @export */ qc: _emscripten_glGetUniformfv,
+  /** @export */ pc: _emscripten_glGetUniformiv,
+  /** @export */ oc: _emscripten_glGetVertexAttribPointerv,
+  /** @export */ nc: _emscripten_glGetVertexAttribfv,
+  /** @export */ mc: _emscripten_glGetVertexAttribiv,
+  /** @export */ lc: _emscripten_glHint,
+  /** @export */ kc: _emscripten_glIsBuffer,
+  /** @export */ jc: _emscripten_glIsEnabled,
+  /** @export */ ic: _emscripten_glIsFramebuffer,
+  /** @export */ hc: _emscripten_glIsProgram,
+  /** @export */ gc: _emscripten_glIsQueryEXT,
+  /** @export */ fc: _emscripten_glIsRenderbuffer,
+  /** @export */ ec: _emscripten_glIsShader,
+  /** @export */ dc: _emscripten_glIsTexture,
+  /** @export */ cc: _emscripten_glIsVertexArrayOES,
+  /** @export */ bc: _emscripten_glLineWidth,
+  /** @export */ ac: _emscripten_glLinkProgram,
+  /** @export */ $b: _emscripten_glPixelStorei,
+  /** @export */ _b: _emscripten_glPolygonModeWEBGL,
+  /** @export */ Zb: _emscripten_glPolygonOffset,
+  /** @export */ Yb: _emscripten_glPolygonOffsetClampEXT,
+  /** @export */ Xb: _emscripten_glQueryCounterEXT,
+  /** @export */ Wb: _emscripten_glReadPixels,
+  /** @export */ Vb: _emscripten_glReleaseShaderCompiler,
+  /** @export */ Ub: _emscripten_glRenderbufferStorage,
+  /** @export */ Tb: _emscripten_glSampleCoverage,
+  /** @export */ Sb: _emscripten_glScissor,
+  /** @export */ Rb: _emscripten_glShaderBinary,
+  /** @export */ Qb: _emscripten_glShaderSource,
+  /** @export */ Pb: _emscripten_glStencilFunc,
+  /** @export */ Ob: _emscripten_glStencilFuncSeparate,
+  /** @export */ Nb: _emscripten_glStencilMask,
+  /** @export */ Mb: _emscripten_glStencilMaskSeparate,
+  /** @export */ Lb: _emscripten_glStencilOp,
+  /** @export */ Kb: _emscripten_glStencilOpSeparate,
+  /** @export */ Jb: _emscripten_glTexImage2D,
+  /** @export */ Ib: _emscripten_glTexParameterf,
+  /** @export */ Hb: _emscripten_glTexParameterfv,
+  /** @export */ Gb: _emscripten_glTexParameteri,
+  /** @export */ Fb: _emscripten_glTexParameteriv,
+  /** @export */ Eb: _emscripten_glTexSubImage2D,
+  /** @export */ Db: _emscripten_glUniform1f,
+  /** @export */ Cb: _emscripten_glUniform1fv,
+  /** @export */ Bb: _emscripten_glUniform1i,
+  /** @export */ Ab: _emscripten_glUniform1iv,
+  /** @export */ zb: _emscripten_glUniform2f,
+  /** @export */ yb: _emscripten_glUniform2fv,
+  /** @export */ xb: _emscripten_glUniform2i,
+  /** @export */ wb: _emscripten_glUniform2iv,
+  /** @export */ vb: _emscripten_glUniform3f,
+  /** @export */ ub: _emscripten_glUniform3fv,
+  /** @export */ tb: _emscripten_glUniform3i,
+  /** @export */ sb: _emscripten_glUniform3iv,
+  /** @export */ rb: _emscripten_glUniform4f,
+  /** @export */ qb: _emscripten_glUniform4fv,
+  /** @export */ pb: _emscripten_glUniform4i,
+  /** @export */ ob: _emscripten_glUniform4iv,
+  /** @export */ nb: _emscripten_glUniformMatrix2fv,
+  /** @export */ mb: _emscripten_glUniformMatrix3fv,
+  /** @export */ lb: _emscripten_glUniformMatrix4fv,
+  /** @export */ kb: _emscripten_glUseProgram,
+  /** @export */ jb: _emscripten_glValidateProgram,
+  /** @export */ ib: _emscripten_glVertexAttrib1f,
+  /** @export */ hb: _emscripten_glVertexAttrib1fv,
+  /** @export */ gb: _emscripten_glVertexAttrib2f,
+  /** @export */ fb: _emscripten_glVertexAttrib2fv,
+  /** @export */ eb: _emscripten_glVertexAttrib3f,
+  /** @export */ db: _emscripten_glVertexAttrib3fv,
+  /** @export */ cb: _emscripten_glVertexAttrib4f,
+  /** @export */ bb: _emscripten_glVertexAttrib4fv,
+  /** @export */ ab: _emscripten_glVertexAttribDivisorANGLE,
+  /** @export */ $a: _emscripten_glVertexAttribPointer,
+  /** @export */ _a: _emscripten_glViewport,
   /** @export */ J: _emscripten_has_asyncify,
-  /** @export */ Xa: _emscripten_request_fullscreen_strategy,
-  /** @export */ qa: _emscripten_request_pointerlock,
-  /** @export */ Wa: _emscripten_resize_heap,
-  /** @export */ pa: _emscripten_sample_gamepad_data,
-  /** @export */ oa: _emscripten_set_beforeunload_callback_on_thread,
-  /** @export */ na: _emscripten_set_blur_callback_on_thread,
+  /** @export */ Za: _emscripten_request_fullscreen_strategy,
+  /** @export */ ra: _emscripten_request_pointerlock,
+  /** @export */ Ya: _emscripten_resize_heap,
+  /** @export */ qa: _emscripten_sample_gamepad_data,
+  /** @export */ pa: _emscripten_set_beforeunload_callback_on_thread,
+  /** @export */ oa: _emscripten_set_blur_callback_on_thread,
   /** @export */ v: _emscripten_set_canvas_element_size,
   /** @export */ I: _emscripten_set_element_css_size,
-  /** @export */ ma: _emscripten_set_focus_callback_on_thread,
-  /** @export */ la: _emscripten_set_fullscreenchange_callback_on_thread,
-  /** @export */ ka: _emscripten_set_gamepadconnected_callback_on_thread,
-  /** @export */ ja: _emscripten_set_gamepaddisconnected_callback_on_thread,
-  /** @export */ ia: _emscripten_set_keydown_callback_on_thread,
-  /** @export */ ha: _emscripten_set_keypress_callback_on_thread,
-  /** @export */ ga: _emscripten_set_keyup_callback_on_thread,
-  /** @export */ fa: _emscripten_set_mousedown_callback_on_thread,
-  /** @export */ ea: _emscripten_set_mouseenter_callback_on_thread,
-  /** @export */ da: _emscripten_set_mouseleave_callback_on_thread,
-  /** @export */ ca: _emscripten_set_mousemove_callback_on_thread,
-  /** @export */ ba: _emscripten_set_mouseup_callback_on_thread,
-  /** @export */ aa: _emscripten_set_pointerlockchange_callback_on_thread,
-  /** @export */ $: _emscripten_set_resize_callback_on_thread,
-  /** @export */ _: _emscripten_set_touchcancel_callback_on_thread,
-  /** @export */ Z: _emscripten_set_touchend_callback_on_thread,
-  /** @export */ Y: _emscripten_set_touchmove_callback_on_thread,
-  /** @export */ X: _emscripten_set_touchstart_callback_on_thread,
-  /** @export */ W: _emscripten_set_visibilitychange_callback_on_thread,
-  /** @export */ V: _emscripten_set_wheel_callback_on_thread,
-  /** @export */ Va: _emscripten_set_window_title,
+  /** @export */ na: _emscripten_set_focus_callback_on_thread,
+  /** @export */ ma: _emscripten_set_fullscreenchange_callback_on_thread,
+  /** @export */ la: _emscripten_set_gamepadconnected_callback_on_thread,
+  /** @export */ ka: _emscripten_set_gamepaddisconnected_callback_on_thread,
+  /** @export */ ja: _emscripten_set_keydown_callback_on_thread,
+  /** @export */ ia: _emscripten_set_keypress_callback_on_thread,
+  /** @export */ ha: _emscripten_set_keyup_callback_on_thread,
+  /** @export */ ga: _emscripten_set_mousedown_callback_on_thread,
+  /** @export */ fa: _emscripten_set_mouseenter_callback_on_thread,
+  /** @export */ ea: _emscripten_set_mouseleave_callback_on_thread,
+  /** @export */ da: _emscripten_set_mousemove_callback_on_thread,
+  /** @export */ ca: _emscripten_set_mouseup_callback_on_thread,
+  /** @export */ ba: _emscripten_set_pointerlockchange_callback_on_thread,
+  /** @export */ aa: _emscripten_set_resize_callback_on_thread,
+  /** @export */ $: _emscripten_set_touchcancel_callback_on_thread,
+  /** @export */ _: _emscripten_set_touchend_callback_on_thread,
+  /** @export */ Z: _emscripten_set_touchmove_callback_on_thread,
+  /** @export */ Y: _emscripten_set_touchstart_callback_on_thread,
+  /** @export */ X: _emscripten_set_visibilitychange_callback_on_thread,
+  /** @export */ W: _emscripten_set_wheel_callback_on_thread,
+  /** @export */ Xa: _emscripten_set_window_title,
   /** @export */ H: _emscripten_sleep,
-  /** @export */ Ce: _environ_get,
-  /** @export */ Be: _environ_sizes_get,
+  /** @export */ Ee: _environ_get,
+  /** @export */ De: _environ_sizes_get,
   /** @export */ l: _exit,
   /** @export */ x: _fd_close,
-  /** @export */ wa: _fd_read,
-  /** @export */ Da: _fd_seek,
-  /** @export */ Ae: _fd_sync,
+  /** @export */ xa: _fd_read,
+  /** @export */ Ea: _fd_seek,
+  /** @export */ Ce: _fd_sync,
   /** @export */ K: _fd_write,
-  /** @export */ U: _glAttachShader,
+  /** @export */ V: _glAttachShader,
   /** @export */ G: _glBindAttribLocation,
   /** @export */ f: _glBindBuffer,
   /** @export */ o: _glBindTexture,
-  /** @export */ Ua: _glBlendFunc,
+  /** @export */ Wa: _glBlendFunc,
   /** @export */ e: _glBufferData,
-  /** @export */ T: _glClear,
-  /** @export */ Ta: _glClearColor,
-  /** @export */ Sa: _glCompileShader,
-  /** @export */ Ra: _glCreateProgram,
-  /** @export */ Qa: _glCreateShader,
-  /** @export */ S: _glDeleteShader,
-  /** @export */ Pa: _glDeleteTextures,
-  /** @export */ R: _glDisable,
-  /** @export */ Q: _glDisableVertexAttribArray,
+  /** @export */ U: _glClear,
+  /** @export */ Va: _glClearColor,
+  /** @export */ Ua: _glCompileShader,
+  /** @export */ Ta: _glCreateProgram,
+  /** @export */ Sa: _glCreateShader,
+  /** @export */ T: _glDeleteShader,
+  /** @export */ Ra: _glDeleteTextures,
+  /** @export */ S: _glDisable,
+  /** @export */ R: _glDisableVertexAttribArray,
   /** @export */ j: _glDrawArrays,
   /** @export */ F: _glEnable,
   /** @export */ c: _glEnableVertexAttribArray,
   /** @export */ E: _glGenBuffers,
-  /** @export */ P: _glGenTextures,
-  /** @export */ Oa: _glGetIntegerv,
-  /** @export */ Na: _glGetProgramInfoLog,
-  /** @export */ O: _glGetProgramiv,
-  /** @export */ Ma: _glGetShaderInfoLog,
-  /** @export */ N: _glGetShaderiv,
+  /** @export */ Q: _glGenTextures,
+  /** @export */ Qa: _glGetIntegerv,
+  /** @export */ Pa: _glGetProgramInfoLog,
+  /** @export */ P: _glGetProgramiv,
+  /** @export */ Oa: _glGetShaderInfoLog,
+  /** @export */ O: _glGetShaderiv,
   /** @export */ D: _glGetString,
   /** @export */ g: _glGetUniformLocation,
   /** @export */ u: _glLineWidth,
-  /** @export */ La: _glLinkProgram,
-  /** @export */ Ka: _glReadPixels,
-  /** @export */ Ja: _glShaderSource,
+  /** @export */ Na: _glLinkProgram,
+  /** @export */ Ma: _glReadPixels,
+  /** @export */ La: _glShaderSource,
   /** @export */ C: _glTexImage2D,
-  /** @export */ Ia: _glTexParameterf,
+  /** @export */ Ka: _glTexParameterf,
   /** @export */ p: _glTexParameteri,
   /** @export */ i: _glUniform1i,
   /** @export */ k: _glUniform4f,
   /** @export */ b: _glUniformMatrix4fv,
   /** @export */ B: _glUseProgram,
   /** @export */ d: _glVertexAttribPointer,
-  /** @export */ Ha: _glViewport,
+  /** @export */ Ja: _glViewport,
   /** @export */ m: hw_event,
-  /** @export */ Ga: hw_stub_gl,
+  /** @export */ Ia: hw_stub_gl,
+  /** @export */ Ha: hw_var_read,
+  /** @export */ N: hw_var_set,
   /** @export */ A: invoke_ii,
   /** @export */ z: invoke_iii,
   /** @export */ t: invoke_iiii,
   /** @export */ y: invoke_iiiii,
-  /** @export */ Fa: invoke_iiiiii,
-  /** @export */ Ea: invoke_iiiiiiiii,
+  /** @export */ Ga: invoke_iiiiii,
+  /** @export */ Fa: invoke_iiiiiiiii,
   /** @export */ M: invoke_iiiiiiiiii,
-  /** @export */ za: invoke_ji,
-  /** @export */ ya: invoke_jiji,
+  /** @export */ Aa: invoke_ji,
+  /** @export */ za: invoke_jiji,
   /** @export */ q: invoke_vi,
   /** @export */ s: invoke_vii,
   /** @export */ L: invoke_viii
@@ -11067,71 +11078,71 @@ var wasmImports = {
 
 createWasm();
 
-var ___wasm_call_ctors = () => (___wasm_call_ctors = wasmExports["Ye"])();
+var ___wasm_call_ctors = () => (___wasm_call_ctors = wasmExports["_e"])();
 
-var _hwengine_HW_Frame = Module["_hwengine_HW_Frame"] = a0 => (_hwengine_HW_Frame = Module["_hwengine_HW_Frame"] = wasmExports["Ze"])(a0);
+var _hwengine_HW_Frame = Module["_hwengine_HW_Frame"] = a0 => (_hwengine_HW_Frame = Module["_hwengine_HW_Frame"] = wasmExports["$e"])(a0);
 
-var _hwengine_HW_Advance = Module["_hwengine_HW_Advance"] = a0 => (_hwengine_HW_Advance = Module["_hwengine_HW_Advance"] = wasmExports["_e"])(a0);
+var _hwengine_HW_Advance = Module["_hwengine_HW_Advance"] = a0 => (_hwengine_HW_Advance = Module["_hwengine_HW_Advance"] = wasmExports["af"])(a0);
 
-var _hwengine_HW_GameTicks = Module["_hwengine_HW_GameTicks"] = () => (_hwengine_HW_GameTicks = Module["_hwengine_HW_GameTicks"] = wasmExports["$e"])();
+var _hwengine_HW_GameTicks = Module["_hwengine_HW_GameTicks"] = () => (_hwengine_HW_GameTicks = Module["_hwengine_HW_GameTicks"] = wasmExports["bf"])();
 
-var _hwengine_HW_GameState = Module["_hwengine_HW_GameState"] = () => (_hwengine_HW_GameState = Module["_hwengine_HW_GameState"] = wasmExports["af"])();
+var _hwengine_HW_GameState = Module["_hwengine_HW_GameState"] = () => (_hwengine_HW_GameState = Module["_hwengine_HW_GameState"] = wasmExports["cf"])();
 
-var _hwengine_HW_HogHealth = Module["_hwengine_HW_HogHealth"] = a0 => (_hwengine_HW_HogHealth = Module["_hwengine_HW_HogHealth"] = wasmExports["bf"])(a0);
+var _hwengine_HW_HogHealth = Module["_hwengine_HW_HogHealth"] = a0 => (_hwengine_HW_HogHealth = Module["_hwengine_HW_HogHealth"] = wasmExports["df"])(a0);
 
-var _hwengine_HW_LandPreview = Module["_hwengine_HW_LandPreview"] = () => (_hwengine_HW_LandPreview = Module["_hwengine_HW_LandPreview"] = wasmExports["cf"])();
+var _hwengine_HW_LandPreview = Module["_hwengine_HW_LandPreview"] = () => (_hwengine_HW_LandPreview = Module["_hwengine_HW_LandPreview"] = wasmExports["ef"])();
 
-var _hwengine_HW_Pan = Module["_hwengine_HW_Pan"] = (a0, a1) => (_hwengine_HW_Pan = Module["_hwengine_HW_Pan"] = wasmExports["df"])(a0, a1);
+var _hwengine_HW_Pan = Module["_hwengine_HW_Pan"] = (a0, a1) => (_hwengine_HW_Pan = Module["_hwengine_HW_Pan"] = wasmExports["ff"])(a0, a1);
 
-var _hwengine_HW_Zoom = Module["_hwengine_HW_Zoom"] = a0 => (_hwengine_HW_Zoom = Module["_hwengine_HW_Zoom"] = wasmExports["ef"])(a0);
+var _hwengine_HW_Zoom = Module["_hwengine_HW_Zoom"] = a0 => (_hwengine_HW_Zoom = Module["_hwengine_HW_Zoom"] = wasmExports["gf"])(a0);
 
-var _hwengine_HW_SetVolume = Module["_hwengine_HW_SetVolume"] = a0 => (_hwengine_HW_SetVolume = Module["_hwengine_HW_SetVolume"] = wasmExports["ff"])(a0);
+var _hwengine_HW_SetVolume = Module["_hwengine_HW_SetVolume"] = a0 => (_hwengine_HW_SetVolume = Module["_hwengine_HW_SetVolume"] = wasmExports["hf"])(a0);
 
-var _hwengine_HW_Restored = Module["_hwengine_HW_Restored"] = () => (_hwengine_HW_Restored = Module["_hwengine_HW_Restored"] = wasmExports["gf"])();
+var _hwengine_HW_Restored = Module["_hwengine_HW_Restored"] = () => (_hwengine_HW_Restored = Module["_hwengine_HW_Restored"] = wasmExports["jf"])();
 
-var _hwengine_HW_TeamTags = Module["_hwengine_HW_TeamTags"] = a0 => (_hwengine_HW_TeamTags = Module["_hwengine_HW_TeamTags"] = wasmExports["hf"])(a0);
+var _hwengine_HW_TeamTags = Module["_hwengine_HW_TeamTags"] = a0 => (_hwengine_HW_TeamTags = Module["_hwengine_HW_TeamTags"] = wasmExports["kf"])(a0);
 
-var _hwengine_HW_Camera = Module["_hwengine_HW_Camera"] = (a0, a1) => (_hwengine_HW_Camera = Module["_hwengine_HW_Camera"] = wasmExports["jf"])(a0, a1);
+var _hwengine_HW_Camera = Module["_hwengine_HW_Camera"] = (a0, a1) => (_hwengine_HW_Camera = Module["_hwengine_HW_Camera"] = wasmExports["lf"])(a0, a1);
 
-var _main = Module["_main"] = (a0, a1) => (_main = Module["_main"] = wasmExports["kf"])(a0, a1);
+var _main = Module["_main"] = (a0, a1) => (_main = Module["_main"] = wasmExports["mf"])(a0, a1);
 
-var _hw_headless = Module["_hw_headless"] = () => (_hw_headless = Module["_hw_headless"] = wasmExports["lf"])();
+var _hw_headless = Module["_hw_headless"] = () => (_hw_headless = Module["_hw_headless"] = wasmExports["nf"])();
 
-var _free = Module["_free"] = a0 => (_free = Module["_free"] = wasmExports["nf"])(a0);
+var _free = Module["_free"] = a0 => (_free = Module["_free"] = wasmExports["pf"])(a0);
 
-var _malloc = Module["_malloc"] = a0 => (_malloc = Module["_malloc"] = wasmExports["of"])(a0);
+var _malloc = Module["_malloc"] = a0 => (_malloc = Module["_malloc"] = wasmExports["qf"])(a0);
 
-var _fileno = a0 => (_fileno = wasmExports["pf"])(a0);
+var _fileno = a0 => (_fileno = wasmExports["rf"])(a0);
 
-var _htons = a0 => (_htons = wasmExports["qf"])(a0);
+var _htons = a0 => (_htons = wasmExports["sf"])(a0);
 
-var _emscripten_builtin_memalign = (a0, a1) => (_emscripten_builtin_memalign = wasmExports["rf"])(a0, a1);
+var _emscripten_builtin_memalign = (a0, a1) => (_emscripten_builtin_memalign = wasmExports["tf"])(a0, a1);
 
-var _ntohs = a0 => (_ntohs = wasmExports["sf"])(a0);
+var _ntohs = a0 => (_ntohs = wasmExports["uf"])(a0);
 
-var _sbrk = Module["_sbrk"] = a0 => (_sbrk = Module["_sbrk"] = wasmExports["tf"])(a0);
+var _sbrk = Module["_sbrk"] = a0 => (_sbrk = Module["_sbrk"] = wasmExports["vf"])(a0);
 
-var _setThrew = (a0, a1) => (_setThrew = wasmExports["uf"])(a0, a1);
+var _setThrew = (a0, a1) => (_setThrew = wasmExports["wf"])(a0, a1);
 
-var __emscripten_tempret_set = a0 => (__emscripten_tempret_set = wasmExports["vf"])(a0);
+var __emscripten_tempret_set = a0 => (__emscripten_tempret_set = wasmExports["xf"])(a0);
 
-var __emscripten_stack_restore = a0 => (__emscripten_stack_restore = wasmExports["wf"])(a0);
+var __emscripten_stack_restore = a0 => (__emscripten_stack_restore = wasmExports["yf"])(a0);
 
-var __emscripten_stack_alloc = a0 => (__emscripten_stack_alloc = wasmExports["xf"])(a0);
+var __emscripten_stack_alloc = a0 => (__emscripten_stack_alloc = wasmExports["zf"])(a0);
 
-var _emscripten_stack_get_current = () => (_emscripten_stack_get_current = wasmExports["yf"])();
+var _emscripten_stack_get_current = () => (_emscripten_stack_get_current = wasmExports["Af"])();
 
-var dynCall_iij = Module["dynCall_iij"] = (a0, a1, a2, a3) => (dynCall_iij = Module["dynCall_iij"] = wasmExports["zf"])(a0, a1, a2, a3);
+var dynCall_iij = Module["dynCall_iij"] = (a0, a1, a2, a3) => (dynCall_iij = Module["dynCall_iij"] = wasmExports["Bf"])(a0, a1, a2, a3);
 
-var dynCall_ij = Module["dynCall_ij"] = (a0, a1, a2) => (dynCall_ij = Module["dynCall_ij"] = wasmExports["Af"])(a0, a1, a2);
+var dynCall_ij = Module["dynCall_ij"] = (a0, a1, a2) => (dynCall_ij = Module["dynCall_ij"] = wasmExports["Cf"])(a0, a1, a2);
 
-var dynCall_jiij = Module["dynCall_jiij"] = (a0, a1, a2, a3, a4) => (dynCall_jiij = Module["dynCall_jiij"] = wasmExports["Bf"])(a0, a1, a2, a3, a4);
+var dynCall_jiij = Module["dynCall_jiij"] = (a0, a1, a2, a3, a4) => (dynCall_jiij = Module["dynCall_jiij"] = wasmExports["Df"])(a0, a1, a2, a3, a4);
 
-var dynCall_ji = Module["dynCall_ji"] = (a0, a1) => (dynCall_ji = Module["dynCall_ji"] = wasmExports["Cf"])(a0, a1);
+var dynCall_ji = Module["dynCall_ji"] = (a0, a1) => (dynCall_ji = Module["dynCall_ji"] = wasmExports["Ef"])(a0, a1);
 
-var dynCall_jiji = Module["dynCall_jiji"] = (a0, a1, a2, a3, a4) => (dynCall_jiji = Module["dynCall_jiji"] = wasmExports["Df"])(a0, a1, a2, a3, a4);
+var dynCall_jiji = Module["dynCall_jiji"] = (a0, a1, a2, a3, a4) => (dynCall_jiji = Module["dynCall_jiji"] = wasmExports["Ff"])(a0, a1, a2, a3, a4);
 
-var dynCall_iiji = Module["dynCall_iiji"] = (a0, a1, a2, a3, a4) => (dynCall_iiji = Module["dynCall_iiji"] = wasmExports["Ef"])(a0, a1, a2, a3, a4);
+var dynCall_iiji = Module["dynCall_iiji"] = (a0, a1, a2, a3, a4) => (dynCall_iiji = Module["dynCall_iiji"] = wasmExports["Gf"])(a0, a1, a2, a3, a4);
 
 function invoke_vii(index, a1, a2) {
   var sp = stackSave();

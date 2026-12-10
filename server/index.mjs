@@ -271,7 +271,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         await writeAtomic(file(meta.id, 'analysis.json'), JSON.stringify(checked.analysis));
         meta.analyzed = true; meta.analysisVersion = version; digests.delete(meta.id); meta.summary = checked.summary; meta.thumb = checked.thumb; meta.error = null;
       } else {
-        meta.error = checked.error;   // remembered, so not every visitor's browser retries a demo that cannot be replayed
+        meta.error = { ...checked.error, version };   // remembered, so not every visitor's browser retries a demo that cannot be replayed
       }
       if (notWorthKeeping(meta)) { await dropDemo(meta); return json(res, 200, { removed: true }); }
       await saveMeta(meta);
