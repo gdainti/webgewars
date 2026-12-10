@@ -742,7 +742,7 @@ function fillSelect(select, all, values, current) {
   if (select.dataset.html !== html) { select.innerHTML = html; select.dataset.html = html; }
 }
 function renderFilters() {
-  el.fOrder.textContent = F.order === 'desc' ? 'Newest first ↓' : 'Oldest first ↑';
+
   fillSelect(el.fScript, 'Any game type', S.games.map(scriptOf), F.script);
   fillSelect(el.fTheme, 'Any theme', S.games.map((g) => g.theme), F.theme);
   fillSelect(el.fWinner, 'Any winner', S.games.flatMap(winnersOf), F.winner);
@@ -750,6 +750,10 @@ function renderFilters() {
   // seasons come from the games table; without it there is nothing to choose
   const seasons = [...new Set(S.games.map(seasonOf).filter(Boolean))].sort((a, b) => a - b);
   el.fSeason.hidden = !seasons.length && !F.season;
+  // ordering by season makes sense only when games are matched to the table
+  for (const o of el.fOrder.options) if (o.value.startsWith('season')) o.hidden = !seasons.length;
+  if (!seasons.length && F.order.startsWith('season')) F.order = 'desc';
+  el.fOrder.value = F.order;
   const html = '<option value="">Any season</option>' + seasons.map((n) => `<option value="${n}"${String(n) === F.season ? ' selected' : ''}>Season ${n}</option>`).join('');
   if (el.fSeason.dataset.html !== html) { el.fSeason.innerHTML = html; el.fSeason.dataset.html = html; }
 }
@@ -759,6 +763,7 @@ async function loadSeasons() {
   try { S.seasons = await api('seasons'); } catch (e) { console.error(e); S.seasons = null; }
   seasonsBtn.hidden = !S.seasons;
   if (!seasonsEl.hidden) seasonsBody.innerHTML = renderSeasons(S.seasons);
+  renderGames();   // the season headings of the list use the scores
 }
 function showSeasons(show) {
   seasonsEl.hidden = !show;
@@ -783,7 +788,7 @@ seasonsBody.addEventListener('click', (e) => {
   openGame(game).then(() => { if (tick != null && S.game === game && S.M) seek(tick); });
 });
 
-el.fOrder.onclick = () => { F.order = F.order === 'desc' ? 'asc' : 'desc'; renderGames(); };
+el.fOrder.onchange = () => { F.order = el.fOrder.value; renderGames(); };
 $('f-short').checked = F.hideShort;
 $('f-short').onchange = (e) => { F.hideShort = e.target.checked; localStorage.setItem('hw-short', F.hideShort ? 'hide' : 'show'); renderGames(); };
 el.fScript.onchange = () => { F.script = el.fScript.value; F.scriptChosen = true; renderGames(); };
@@ -797,11 +802,15 @@ function renderGames() {
   renderFilters();
   const short = S.games.filter(isShort).length;
   $('f-short-count').textContent = short ? `(${short})` : '';
-  const dir = F.order === 'desc' ? -1 : 1;
+  // by season: seasons in order, the games of each in the order they were played; games outside the table come last
+  const bySeason = F.order.startsWith('season');
+  const dir = F.order === 'desc' || F.order === 'season' ? -1 : 1;
+  const seasonKey = (g) => seasonOf(g) || (dir < 0 ? -Infinity : Infinity);
   const games = S.games
     .filter((g) => !(F.hideShort && isShort(g) && g !== S.game))
     .filter((g) => (!F.script || scriptOf(g) === F.script) && (!F.theme || g.theme === F.theme) && (!F.winner || winnersOf(g).includes(F.winner)) && (!F.season || String(seasonOf(g)) === F.season))
-    .sort((a, b) => dir * (a.date - b.date) || a.name.localeCompare(b.name));
+    .sort((a, b) => (bySeason ? dir * (seasonKey(a) - seasonKey(b)) || dir * (((a.table && a.table.numberInSeason) || 0) - ((b.table && b.table.numberInSeason) || 0)) : 0)
+      || dir * (a.date - b.date) || a.name.localeCompare(b.name));
   el.gamecount.textContent = !S.games.length ? '' : games.length === S.games.length ? `(${games.length})` : `(${games.length}/${S.games.length})`;
   if (S.games.length && !games.length) {
     el.games.innerHTML = '<p class="dim pad">No game matches these filters.</p>';
@@ -811,6 +820,17 @@ function renderGames() {
     el.games.innerHTML = '<p class="dim pad">No games yet. Use “Add demos…” or drop demo files anywhere on the page — they are stored on the server and listed here for everyone.</p>';
     return;
   }
+  // a heading before the first game of each season, with the season's score from the games table
+  let headed = null;
+  const heading = (g) => {
+    if (!bySeason || seasonOf(g) === headed) return '';
+    headed = seasonOf(g);
+    if (!headed) return '<div class="seasonhead"><b>Not in the games table</b></div>';
+    const s = S.seasons && S.seasons.seasons.find((x) => x.number === headed);
+    const here = games.filter((x) => seasonOf(x) === headed).length;
+    return `<div class="seasonhead"><b>Season ${headed}</b><span class="dim">${here}${s ? ` of ${s.games.length}` : ''} games here</span>`
+      + (s ? `<span class="dim score">${s.standings.map((x) => `${esc(x.player)} ${x.wins}`).join(' · ')}</span>` : '') + '</div>';
+  };
   el.games.innerHTML = games.map((g) => {
     const sm = g.summary;
     const state = g.error ? '<span class="bad">analysis failed</span>'
@@ -821,7 +841,7 @@ function renderGames() {
       const won = sm && sm.winners.includes(i);
       return `<span class="gteam${won ? ' won' : ''}" title="${esc(t.name)}">${dot(t.color)}${esc(labels[i])}${won ? ' ★' : ''}</span>`;
     }).join('');
-    return `<div class="game${S.game === g ? ' current' : ''}" data-id="${esc(g.id)}">`
+    return heading(g) + `<div class="game${S.game === g ? ' current' : ''}" data-id="${esc(g.id)}">`
       + (g.thumb ? `<img class="thumb" src="${esc(g.thumb)}" alt="Map shape">` : '<div class="thumb"></div>')
       + `<div class="meta"><div class="date">${esc(dateFmt.format(new Date(g.date)))}</div>`
       + `<div class="tags"><span class="chip">${esc(g.script || 'Normal game')}</span>${mapChips(g)}${g.table && g.table.season ? `<span class="chip season" title="From the games table">Season ${g.table.season} · game ${g.table.numberInSeason}</span>` : ''}</div>`

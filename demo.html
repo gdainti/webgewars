@@ -62,7 +62,10 @@
       <button id="tab-shots" title="Screenshots and videos, grouped by game">Media <span id="shotcount"></span></button>
     </nav>
     <div id="gamefilter">
-      <button id="f-order" title="Order by the date of the game"></button>
+      <select id="f-order" title="Order of the list">
+        <option value="desc">Newest first ↓</option><option value="asc">Oldest first ↑</option>
+        <option value="season" hidden>By season, latest first</option><option value="season-asc" hidden>By season, first to latest</option>
+      </select>
       <select id="f-script" title="Game type"></select>
       <select id="f-theme" title="Map theme"></select>
       <select id="f-winner" title="Winner"></select>
