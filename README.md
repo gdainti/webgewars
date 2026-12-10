@@ -116,6 +116,8 @@ the action, as the engine decides, and a free camera that stays where you put it
 Screenshots: C or the 📷 button takes one. They are stored on the server with the game (`data/shots/<demo id>/`,
 at most 200 per game, 4 MB each) and shown to everyone under the Screens tab, where one can be opened, downloaded,
 or used to jump to its moment of the game.
+Video: R or the ⏺ button starts recording the game picture with its sound, R again stops and downloads a WebM file.
+It records in real time what is shown, pauses and jumps included; videos are not stored on the server.
 In The Specialists, hogs are shown by role (Soldier, Engineer, …) instead of their team-file names.
 
 Known limits: games on hand-drawn maps crash the engine build.

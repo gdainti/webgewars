@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 const el = {
   file: $('file'), stage: $('stage'), drop: $('drop'), overlay: $('overlay'), status: $('status'),
   play: $('play'), restart: $('restart'), back: $('back'), fwd: $('fwd'), prev: $('prevturn'), next: $('nextturn'),
-  speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), camera: $('camera'), shot: $('shot'), seek: $('seek'), marks: $('marks'), time: $('time'),
+  speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), camera: $('camera'), shot: $('shot'), rec: $('rec'), seek: $('seek'), marks: $('marks'), time: $('time'),
   turns: $('turns'), turncount: $('turncount'), stats: $('stats'), gameinfo: $('gameinfo'),
   games: $('games'), gamecount: $('gamecount'), tabGames: $('tab-games'), tabTurns: $('tab-turns'),
   shots: $('shots'), shotcount: $('shotcount'), tabShots: $('tab-shots'), lightbox: $('lightbox'),
@@ -76,6 +76,7 @@ const ticksNow = () => (S.M ? S.M._hwengine_HW_GameTicks() : 0);
 // ---------------------------------------------------------------- engine lifecycle
 
 function teardown() {
+  stopRecording();   // the recording is of this engine's canvas
   const M = S.M;
   S.M = null; S.kf = null;
   if (M) {
@@ -249,7 +250,7 @@ function updateUI() {
 }
 
 function setControls(enabled) {
-  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera, el.shot]) b.disabled = !enabled;
+  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera, el.shot, el.rec]) b.disabled = !enabled;
 }
 setControls(false);
 
@@ -290,6 +291,71 @@ function saveScreenshot(M) {
   }, 'image/png');
 }
 el.shot.onclick = requestScreenshot;
+
+// ---------------------------------------------------------------- video: R starts, R again stops and saves
+
+// What is recorded is what is shown and heard: the canvas as the browser presents it and the engine's
+// sound, in real time. Pausing, seeking and speed changes end up in the video as they happen.
+const REC = { recorder: null, chunks: [], startedAt: 0, startTick: 0, audio: null, timer: 0, name: '' };
+
+function toggleRecording() { if (REC.recorder) stopRecording(); else startRecording(); }
+
+function startRecording() {
+  if (!S.M || S.booting || !S.canvas) return;
+  if (!window.MediaRecorder || !S.canvas.captureStream) return setStatus('This browser cannot record video.', true);
+  if (S.over) return setStatus('The demo has ended: go back to a moment of the game to record.', true);
+  try {
+    const stream = S.canvas.captureStream(60);
+    // the engine's mixer output, taken beside the speakers
+    const sdl = S.M.SDL2;
+    if (sdl && sdl.audioContext && sdl.audio && sdl.audio.scriptProcessorNode) {
+      REC.audio = { node: sdl.audio.scriptProcessorNode, dest: sdl.audioContext.createMediaStreamDestination() };
+      REC.audio.node.connect(REC.audio.dest);
+      for (const t of REC.audio.dest.stream.getAudioTracks()) stream.addTrack(t);
+    }
+    const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
+    REC.chunks = []; REC.startedAt = Date.now(); REC.startTick = ticksNow();
+    REC.name = (S.game ? S.game.name : 'demo').replace(/\.hwd$/i, '').replace(/[^\w.-]+/g, '_');
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) REC.chunks.push(e.data); };
+    rec.onstop = () => saveRecording(type || 'video/webm');
+    rec.onerror = (e) => { setStatus(`Recording failed: ${e.error?.message || 'unknown error'}`, true); stopRecording(); };
+    rec.start(1000);
+    REC.recorder = rec;
+    el.rec.classList.add('on');
+    const tickLabel = () => { el.rec.textContent = `⏹ ${fmt(Date.now() - REC.startedAt)}`; };
+    tickLabel(); REC.timer = setInterval(tickLabel, 500);
+    setStatus('Recording. Press R again to stop and save the video.');
+  } catch (e) {
+    console.error(e);
+    stopRecording();
+    setStatus(`Could not start recording: ${e.message || e}`, true);
+  }
+}
+
+function stopRecording() {
+  const rec = REC.recorder;
+  clearInterval(REC.timer);
+  el.rec.classList.remove('on'); el.rec.textContent = '⏺';
+  if (REC.audio) { try { REC.audio.node.disconnect(REC.audio.dest); } catch (e) { /* already gone */ } REC.audio = null; }
+  REC.recorder = null;
+  if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch (e) { console.error(e); } }
+}
+
+function saveRecording(type) {
+  const blob = new Blob(REC.chunks, { type });
+  REC.chunks = [];
+  if (!blob.size) return setStatus('Nothing was recorded.', true);
+  const name = `${REC.name}_${fmt(REC.startTick).replace(/:/g, '-')}.webm`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  setStatus(`Video saved to your downloads: ${name} (${(blob.size / 1048576).toFixed(1)} MB)`);
+}
+el.rec.onclick = toggleRecording;
+// a recording still running when the page goes away would be lost without a word
+addEventListener('beforeunload', (e) => { if (REC.recorder) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------------------------------------------------------------- screenshots of the open game
 
@@ -414,6 +480,7 @@ document.addEventListener('keydown', (e) => {
   switch (e.key) {
     case 'h': case 'H': toggleCamera(); break;
     case 'c': case 'C': requestScreenshot(); break;
+    case 'r': case 'R': toggleRecording(); break;
     case ' ': el.play.click(); break;
     case 'ArrowLeft': el.back.click(); break;
     case 'ArrowRight': el.fwd.click(); break;
