@@ -1,0 +1,181 @@
+// Turns the raw engine events into a per-turn summary and game statistics.
+// Event tuple: [tick, kind, a, b, c, d] — kinds are raised by the patched engine (wasm/patch-engine.py).
+// Hog ids are team index * 16 + hog index, in the order the demo file declares them.
+export const EV = { turn: 1, ammo: 2, damage: 3, skip: 4, poison: 5, wind: 6, suddenDeath: 7, waterRise: 8, hogSwitch: 9 };
+
+const AM_SKIP = 7;
+const teamOf = (hogId) => hogId >> 4;
+
+export function buildTurns(events) {
+  const turns = [];
+  let cur = null;
+  let waterSeen = false;
+  for (const [tick, kind, a, b, c, d] of events) {
+    if (kind === EV.turn) {
+      if (cur) cur.endTick = tick;
+      cur = { n: turns.length + 1, tick, endTick: null, hog: a, hogs: [a], wind: null, ammo: [], victims: new Map(),
+              skipped: false, after: [] };
+      turns.push(cur);
+      continue;
+    }
+    if (!cur) continue;
+    switch (kind) {
+      case EV.wind: cur.wind = Math.max(-1, Math.min(1, a / 25000)); break;
+      case EV.hogSwitch:
+        // the script or the Switch utility handed the turn to another hog of the team
+        if (a >= 0 && teamOf(a) === teamOf(cur.hog) && cur.hogs[cur.hogs.length - 1] !== a) {
+          // a switch before anything was used replaces the turn's hog; later ones are listed as extra
+          if (cur.ammo.length === 0 && cur.victims.size === 0) { cur.hog = a; cur.hogs[cur.hogs.length - 1] = a; }
+          else cur.hogs.push(a);
+        }
+        break;
+      case EV.ammo:
+        if (b === AM_SKIP) cur.skipped = true;
+        else {
+          const last = cur.ammo[cur.ammo.length - 1];
+          if (last && last.type === b && last.hog === a) last.count++;
+          else cur.ammo.push({ type: b, count: 1, tick, hog: a });
+        }
+        break;
+      case EV.skip: cur.skipped = true; break;
+      case EV.damage: {
+        const v = victim(cur, a);
+        v.damage += c;
+        if (d) { v.killed = true; v.killer = b; }
+        else if (b >= 0) v.attacker = b;
+        break;
+      }
+      case EV.poison: victim(cur, a).poisoned = true; break;
+      case EV.suddenDeath: cur.after.push({ type: 'sd', tick }); break;
+      case EV.waterRise:
+        if (!waterSeen) { waterSeen = true; cur.after.push({ type: 'water', tick }); }
+        cur.waterRose = true;
+        break;
+    }
+  }
+  return turns;
+}
+
+function victim(turn, id) {
+  let v = turn.victims.get(id);
+  if (!v) { v = { hog: id, damage: 0, killed: false, killer: -1, poisoned: false, attacker: -1 }; turn.victims.set(id, v); }
+  return v;
+}
+
+// Game statistics.
+//   info        parsed demo (hwd.js)
+//   finalHealth Map hogId -> health at the end of the demo (-1 / missing = dead)
+export function computeStats(events, turns, info, finalHealth, totalTicks) {
+  const nTeams = info.teams.length;
+  const hogs = new Map();
+  info.teams.forEach((team, t) => team.hogs.forEach((h, i) => {
+    const id = t * 16 + i;
+    const hp = finalHealth.has(id) ? finalHealth.get(id) : -1;
+    hogs.set(id, { id, team: t, name: h.name, turns: 0, dealtEnemy: 0, dealtTeam: 0, dealtSelf: 0, taken: 0,
+                   kills: 0, teamKills: 0, death: null, deaths: [], revived: 0, health: hp, alive: hp >= 0, weapons: new Map() });
+  }));
+  const teams = info.teams.map((team, t) => ({
+    index: t, name: team.name, owner: team.owner, color: team.color,
+    turns: 0, skips: 0, dealtEnemy: 0, dealtTeam: 0, taken: 0, kills: 0, teamKills: 0, lost: 0,
+    weapons: new Map(), bestTurn: null, eliminated: null, alive: 0, health: 0,
+  }));
+  // damage[attackerTeam][victimTeam], kills likewise; index nTeams = nobody (environment)
+  const mk = () => Array.from({ length: nTeams + 1 }, () => new Array(nTeams).fill(0));
+  const damage = mk(), kills = mk();
+  // attacks[a][v]: number of turns in which team a hurt at least one hog of team v
+  const attacks = mk();
+  const attackSeen = new Set();
+  // hog-to-hog: key attacker * 256 + victim -> { attacker, victim, hits (turns), damage, kills }
+  const pairs = new Map();
+  const pairSeen = new Set();
+  const pair = (att, vic) => {
+    const k = att * 256 + vic;
+    let p = pairs.get(k);
+    if (!p) { p = { attacker: att, victim: vic, hits: 0, damage: 0, kills: 0 }; pairs.set(k, p); }
+    return p;
+  };
+  const deaths = [];
+
+  let turnIdx = -1;
+  const turnOf = (tick) => { while (turnIdx + 1 < turns.length && turns[turnIdx + 1].tick <= tick) turnIdx++; return turns[turnIdx] || null; };
+
+  // a dead hog that shows up again was brought back (Resurrector, respawn modes)
+  const revive = (h) => { if (h && h.death) { h.deaths.push(h.death); h.death = null; h.revived++; } };
+
+  for (const [tick, kind, a, b, c, d] of events) {
+    if (kind === EV.turn || kind === EV.hogSwitch || kind === EV.ammo) { revive(hogs.get(a)); continue; }
+    if (kind !== EV.damage) continue;
+    const vic = hogs.get(a);
+    if (!vic) continue;
+    if (!d) revive(vic);
+    const att = hogs.get(b) || null;
+    const row = att ? att.team : nTeams;
+    const turnNow = turnOf(tick);
+    const tn = turnNow ? turnNow.n : 0;
+    if (att && c > 0 && !d) {
+      const ak = tn + ':' + att.team + ':' + vic.team;
+      if (!attackSeen.has(ak)) { attackSeen.add(ak); attacks[att.team][vic.team]++; }
+      const p = pair(att.id, vic.id);
+      p.damage += c;
+      const pk = tn + ':' + att.id + ':' + vic.id;
+      if (!pairSeen.has(pk)) { pairSeen.add(pk); p.hits++; }
+    }
+    if (att && d && !vic.death) pair(att.id, vic.id).kills++;
+    if (!d) {
+      vic.taken += c; teams[vic.team].taken += c;
+      damage[row][vic.team] += c;
+      if (att) {
+        if (att.id === vic.id) att.dealtSelf += c;
+        else if (att.team === vic.team) { att.dealtTeam += c; }
+        else { att.dealtEnemy += c; }
+        if (att.team === vic.team) teams[att.team].dealtTeam += c; else teams[att.team].dealtEnemy += c;
+      }
+    } else if (!vic.death) {
+      vic.death = { tick, turn: tn, killer: att ? att.id : -1 };
+      deaths.push({ tick, turn: vic.death.turn, hog: vic.id, killer: vic.death.killer });
+      kills[row][vic.team]++;
+      teams[vic.team].lost++;
+      if (att) {
+        if (att.team === vic.team) { att.teamKills++; teams[att.team].teamKills++; }
+        else { att.kills++; teams[att.team].kills++; }
+      }
+    }
+  }
+
+  for (const turn of turns) {
+    const t = teams[teamOf(turn.hog)];
+    if (!t) continue;
+    t.turns++;
+    if (turn.skipped) t.skips++;
+    for (const id of new Set(turn.hogs)) { const h = hogs.get(id); if (h) h.turns++; }
+    for (const am of turn.ammo) t.weapons.set(am.type, (t.weapons.get(am.type) || 0) + am.count);
+    for (const am of turn.ammo) { const h = hogs.get(am.hog); if (h) h.weapons.set(am.type, (h.weapons.get(am.type) || 0) + am.count); }
+    let dealt = 0, killed = 0;
+    for (const v of turn.victims.values()) {
+      if (teamOf(v.hog) === t.index) continue;
+      dealt += v.damage; if (v.killed) killed++;
+    }
+    if (dealt > 0 && (!t.bestTurn || dealt > t.bestTurn.damage)) t.bestTurn = { n: turn.n, tick: turn.tick, hog: turn.hog, damage: dealt, kills: killed };
+  }
+
+  // the health query at the end of the demo is the authority on who is alive
+  for (const h of hogs.values()) {
+    const t = teams[h.team];
+    if (h.alive) revive(h);
+    if (h.alive) { t.alive++; t.health += h.health; }
+  }
+  for (const t of teams) {
+    if (t.alive > 0) continue;
+    const own = deaths.filter(x => teamOf(x.hog) === t.index);
+    const last = own[own.length - 1];
+    t.eliminated = last ? { tick: last.tick, turn: last.turn } : { tick: totalTicks, turn: turns.length };
+  }
+  const out = teams.filter(t => t.eliminated).sort((x, y) => x.eliminated.tick - y.eliminated.tick);
+  const winners = teams.filter(t => t.alive > 0);
+
+  return {
+    teams, hogs: [...hogs.values()], damage, kills, attacks, pairs: [...pairs.values()], deaths,
+    winners, eliminationOrder: out,
+    turns: turns.length, duration: totalTicks,
+  };
+}

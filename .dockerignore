@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+node_modules
+wasm
+tools
+data
+.env
+.env.*
+!.env.example
+**/*.test.mjs

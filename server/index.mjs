@@ -1,0 +1,275 @@
+// Webgewars server: serves the site and keeps the shared library of demos.
+// No npm dependencies (Node's own http, fs, crypto, zlib).
+//
+//   GET  /healthz
+//   GET  /api/demos                  every stored demo (header facts, summary, thumbnail)
+//   POST /api/demos?name=&date=      body: the .hwd file. Its sha256 is its id, so a demo that is
+//                                    already stored is not stored (or analyzed) again
+//   GET  /api/demos/:id/file         the .hwd file
+//   GET  /api/demos/:id/analysis     the stored analysis
+//   PUT  /api/demos/:id/analysis     the analysis a browser computed; only the first one is kept
+//   POST /api/events                 facts for the events chat (see events.mjs)
+import http from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { parseDemo } from '../demo/hwd.js';
+import { notifierFromEnv } from './notifier.mjs';
+import { createEvents } from './events.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const MAX_DEMO_BYTES = 4 * 1024 * 1024;
+const MAX_ANALYSIS_BYTES = 3 * 1024 * 1024;
+const MAX_DEMOS = 5000;
+
+// what the site consists of; nothing else in the project folder is served
+const STATIC_FILES = new Set(['/index.html', '/demo.html']);
+const STATIC_DIRS = ['/src/', '/assets/', '/demo/'];
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png',
+  '.ttf': 'font/ttf', '.bin': 'application/octet-stream', '.ico': 'image/x-icon',
+};
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.wasm']);
+
+export async function createApp({ dataDir, notify = async () => {}, addressHeader = '', log = console.log } = {}) {
+  const demoDir = path.join(dataDir, 'demos');
+  await fsp.mkdir(demoDir, { recursive: true });
+
+  // ---- library index, kept in memory and mirrored to <id>.meta.json
+  const demos = new Map();
+  for (const f of await fsp.readdir(demoDir)) {
+    if (!f.endsWith('.meta.json')) continue;
+    try {
+      const meta = JSON.parse(await fsp.readFile(path.join(demoDir, f), 'utf8'));
+      if (isId(meta.id)) demos.set(meta.id, meta);
+    } catch (e) { log(`[demos] skipping unreadable ${f}: ${e.message}`); }
+  }
+  const file = (id, kind) => path.join(demoDir, `${id}.${kind}`);
+  const saveMeta = (meta) => writeAtomic(file(meta.id, 'meta.json'), JSON.stringify(meta));
+  const publicMeta = (m) => m;
+
+  const events = createEvents({ notify, demoName: (id) => demos.get(id)?.name ?? null });
+  const limits = { upload: rateLimiter(400, 10 * 60_000), analysis: rateLimiter(400, 10 * 60_000), events: rateLimiter(120, 10 * 60_000) };
+
+  function clientAddress(req) {
+    const h = addressHeader && req.headers[addressHeader];
+    if (h) return String(h).split(',')[0].trim();
+    return req.socket.remoteAddress || '?';
+  }
+
+  async function handleApi(req, res, url) {
+    const parts = url.pathname.split('/').filter(Boolean);   // ['api', 'demos', id?, what?]
+    const ip = clientAddress(req);
+
+    if (parts[1] === 'events' && parts.length === 2 && req.method === 'POST') {
+      if (!limits.events(ip)) return json(res, 429, { error: 'too many reports' });
+      // sendBeacon posts text/plain, so read the body whatever its content type
+      const body = await readBody(req, 4096);
+      let data;
+      try { data = JSON.parse(body.toString('utf8')); } catch { return json(res, 400, { error: 'not JSON' }); }
+      const result = events.report(data);
+      return result.ok ? json(res, 202, { ok: true }) : json(res, 400, { error: result.error });
+    }
+
+    if (parts[1] !== 'demos') return json(res, 404, { error: 'not found' });
+
+    if (parts.length === 2 && req.method === 'GET') {
+      return json(res, 200, [...demos.values()].map(publicMeta));
+    }
+
+    if (parts.length === 2 && req.method === 'POST') {
+      if (!limits.upload(ip)) return json(res, 429, { error: 'too many uploads, try again later' });
+      const bytes = await readBody(req, MAX_DEMO_BYTES);
+      const id = crypto.createHash('sha256').update(bytes).digest('hex');
+      const existing = demos.get(id);
+      if (existing) return json(res, 200, { created: false, demo: publicMeta(existing) });
+      if (demos.size >= MAX_DEMOS) return json(res, 507, { error: 'the library is full' });
+
+      let info;
+      try { info = parseDemo(bytes); } catch { info = null; }
+      if (!info || !info.teams.length || !info.seed) return json(res, 422, { error: 'not a Hedgewars demo file' });
+
+      const name = cleanName(url.searchParams.get('name')) || `${id.slice(0, 12)}.hwd`;
+      const date = Number(url.searchParams.get('date'));
+      const meta = {
+        id, name, size: bytes.length, addedAt: Date.now(),
+        date: Number.isFinite(date) && date > 0 && date < 4102444800000 ? date : Date.now(),
+        script: info.script, theme: info.theme, map: info.map,
+        teams: info.teams.map((t) => ({ name: t.name, color: t.color, owner: t.owner })),
+        analyzed: false, summary: null, thumb: null, error: null,
+      };
+      await writeAtomic(file(id, 'hwd'), bytes);
+      await saveMeta(meta);
+      demos.set(id, meta);
+      events.demoAdded(meta, cleanVisitor(url.searchParams.get('visitor')));
+      return json(res, 201, { created: true, demo: publicMeta(meta) });
+    }
+
+    const meta = demos.get(parts[2]);
+    if (!meta) return json(res, 404, { error: 'no such demo' });
+
+    if (parts[3] === 'file' && req.method === 'GET') {
+      return sendFile(req, res, file(meta.id, 'hwd'), { type: 'application/octet-stream', immutable: true });
+    }
+
+    if (parts[3] === 'analysis' && req.method === 'GET') {
+      if (!meta.analyzed) return json(res, 404, { error: 'not analyzed yet' });
+      return sendFile(req, res, file(meta.id, 'analysis.json'), { type: 'application/json', immutable: true, compress: true });
+    }
+
+    if (parts[3] === 'analysis' && req.method === 'PUT') {
+      if (!limits.analysis(ip)) return json(res, 429, { error: 'too many requests' });
+      const body = await readBody(req, MAX_ANALYSIS_BYTES);
+      if (meta.analyzed) return json(res, 409, { error: 'already analyzed', demo: publicMeta(meta) });
+      let data;
+      try { data = JSON.parse(body.toString('utf8')); } catch { return json(res, 400, { error: 'not JSON' }); }
+      const checked = checkAnalysis(data, meta);
+      if (typeof checked === 'string') return json(res, 400, { error: checked });
+      if (checked.analysis) {
+        await writeAtomic(file(meta.id, 'analysis.json'), JSON.stringify(checked.analysis));
+        meta.analyzed = true; meta.summary = checked.summary; meta.thumb = checked.thumb; meta.error = null;
+      } else {
+        meta.error = checked.error;   // remembered, so not every visitor's browser retries a demo that cannot be replayed
+      }
+      await saveMeta(meta);
+      return json(res, 200, { demo: publicMeta(meta) });
+    }
+
+    return json(res, 405, { error: 'method not allowed' });
+  }
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/healthz') return json(res, 200, { ok: true, demos: demos.size });
+    if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method not allowed' });
+
+    let p;
+    try { p = decodeURIComponent(url.pathname); } catch { return json(res, 400, { error: 'bad path' }); }
+    if (p === '/') p = '/index.html';
+    if (p === '/demo') p = '/demo.html';
+    if (p.includes('\0') || p.split('/').includes('..')) return json(res, 400, { error: 'bad path' });
+    if (!STATIC_FILES.has(p) && !STATIC_DIRS.some((d) => p.startsWith(d))) return json(res, 404, { error: 'not found' });
+    const full = path.join(ROOT, p);
+    if (!full.startsWith(ROOT + path.sep)) return json(res, 400, { error: 'bad path' });
+    const ext = path.extname(full);
+    return sendFile(req, res, full, { type: MIME[ext] || 'application/octet-stream', compress: COMPRESSIBLE.has(ext) });
+  }
+
+  const server = http.createServer((req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    handle(req, res).catch((e) => {
+      if (e && e.status) return json(res, e.status, { error: e.message });
+      log(`[error] ${req.method} ${req.url}: ${e && e.stack || e}`);
+      if (!res.headersSent) json(res, 500, { error: 'server error' }); else res.destroy();
+    });
+  });
+  return { server, demos, events };
+}
+
+// ---------------------------------------------------------------- helpers
+
+const isId = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
+
+function cleanName(name) {
+  if (typeof name !== 'string') return '';
+  // keep the base name only, drop control characters
+  return name.split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
+}
+function cleanVisitor(v) { return typeof v === 'string' && /^[0-9a-z]{4,12}$/.test(v) ? v : null; }
+
+function checkAnalysis(data, meta) {
+  if (!data || typeof data !== 'object') return 'expected an object';
+  if (typeof data.error === 'string') return { error: { message: data.error.slice(0, 300), log: [] } };
+  const a = data.analysis;
+  if (!a || !Array.isArray(a.events) || !Array.isArray(a.health)) return 'analysis needs events and health';
+  if (!Number.isInteger(a.totalTicks) || a.totalTicks < 0) return 'bad totalTicks';
+  if (a.events.length > 200_000) return 'too many events';
+  for (const e of a.events) if (!Array.isArray(e) || e.length !== 6 || !e.every(Number.isInteger)) return 'bad event';
+  for (const h of a.health) if (!Array.isArray(h) || h.length !== 2 || !h.every(Number.isInteger)) return 'bad health';
+  const s = data.summary;
+  if (!s || !Array.isArray(s.winners) || !s.winners.every((w) => Number.isInteger(w) && w >= 0 && w < meta.teams.length)) return 'bad summary';
+  if (!Number.isInteger(s.turns) || s.turns < 0 || !Number.isInteger(s.duration)) return 'bad summary';
+  const thumb = data.thumb;
+  if (typeof thumb !== 'string' || thumb.length > 100_000 || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(thumb)) return 'bad thumbnail';
+  return {
+    analysis: { events: a.events, health: a.health, totalTicks: a.totalTicks },
+    summary: { winners: s.winners, finished: s.finished !== false, turns: s.turns, duration: s.duration },
+    thumb,
+  };
+}
+
+function json(res, status, body) {
+  if (res.headersSent) return;
+  const text = JSON.stringify(body);
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(text) });
+  res.end(text);
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const declared = Number(req.headers['content-length']);
+    if (declared > limit) { req.resume(); return reject(Object.assign(new Error('body too large'), { status: 413 })); }
+    const chunks = []; let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { req.destroy(); return reject(Object.assign(new Error('body too large'), { status: 413 })); }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+async function writeAtomic(target, data) {
+  const tmp = `${target}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  await fsp.writeFile(tmp, data);
+  await fsp.rename(tmp, target);
+}
+
+// Files are revalidated on every load (ETag), so a deploy shows up at once and unchanged blobs cost one 304.
+async function sendFile(req, res, full, { type, compress = false, immutable = false }) {
+  let st;
+  try { st = await fsp.stat(full); } catch { return json(res, 404, { error: 'not found' }); }
+  if (!st.isFile()) return json(res, 404, { error: 'not found' });
+  const etag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+  const headers = { 'Content-Type': type, ETag: etag, 'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache' };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+  const gzip = compress && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  if (gzip) { headers['Content-Encoding'] = 'gzip'; headers.Vary = 'Accept-Encoding'; } else headers['Content-Length'] = st.size;
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') return res.end();
+  const stream = fs.createReadStream(full);
+  stream.on('error', () => res.destroy());
+  if (gzip) stream.pipe(zlib.createGzip({ level: 6 })).pipe(res); else stream.pipe(res);
+}
+
+function rateLimiter(max, windowMs) {
+  const hits = new Map();
+  return (key) => {
+    const now = Date.now();
+    if (hits.size > 5000) for (const [k, v] of hits) if (now - v.start > windowMs) hits.delete(k);
+    let h = hits.get(key);
+    if (!h || now - h.start > windowMs) { h = { start: now, n: 0 }; hits.set(key, h); }
+    return ++h.n <= max;
+  };
+}
+
+// ---------------------------------------------------------------- start
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT || 5036);
+  const dataDir = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
+  const { notify, why } = notifierFromEnv(process.env);
+  const { server, demos } = await createApp({ dataDir, notify, addressHeader: (process.env.ADDRESS_HEADER || '').toLowerCase() });
+  server.listen(port, () => {
+    console.log(`webgewars listening on :${port}, ${demos.size} demos in ${dataDir}, events chat ${why}`);
+    notify('🚀 webgewars started');
+  });
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
+}

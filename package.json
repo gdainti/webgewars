@@ -1,0 +1,13 @@
+{
+  "name": "webgewars",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test server/server.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

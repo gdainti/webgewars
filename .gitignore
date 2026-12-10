@@ -1,0 +1,13 @@
+node_modules
+.DS_Store
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Uploaded demos (the server's library)
+/data/
+
+# Engine build tree (a clone of the game's source, toolchain caches, objects)
+/wasm/build/

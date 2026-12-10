@@ -1,0 +1,10 @@
+# Toolchain for building the Hedgewars engine (pas2c -> C -> Emscripten) for the demo player.
+FROM docker.io/emscripten/emsdk:3.1.74
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ghc libghc-parsec3-dev libghc-mtl-dev libghc-random-dev \
+      ninja-build pkg-config rsync patch file \
+    && rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_HOME=/opt/rust/rustup CARGO_HOME=/opt/rust/cargo
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable \
+      -t wasm32-unknown-emscripten && chmod -R a+rwX /opt/rust
+ENV PATH=/opt/rust/cargo/bin:$PATH

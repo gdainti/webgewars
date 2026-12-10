@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webgewars — Demo player</title>
+<link rel="stylesheet" href="demo/player.css">
+</head>
+<body>
+<header>
+  <a class="home" href="index.html">Webgewars</a>
+  <span class="sep">/</span>
+  <h1>Demo player</h1>
+  <label class="btn primary">Add demos…<input id="file" type="file" accept=".hwd" multiple hidden></label>
+  <div id="gameinfo"></div>
+</header>
+
+<main>
+  <section id="left">
+    <div id="stage">
+      <div id="drop">
+        <p><b>Drop Hedgewars demos anywhere</b> or use “Add demos…”, then pick a game from the list.</p>
+        <p class="dim">Demo files (<code>.hwd</code>) are in the game's <code>Hedgewars/Demos</code> folder.<br>
+        They must come from Hedgewars 1.0.0 (file names ending in <code>.59.hwd</code>).</p>
+      </div>
+      <div id="overlay" hidden></div>
+      <div id="camhint">drag to move the camera · wheel to zoom · double-click to reset zoom</div>
+    </div>
+
+    <div id="transport">
+      <button id="restart" title="Back to start">⏮</button>
+      <button id="prevturn" title="Previous turn  [">⏪</button>
+      <button id="back" title="Back 10 s  ←">−10s</button>
+      <button id="play" class="primary" title="Play / pause  Space">▶</button>
+      <button id="fwd" title="Forward 10 s  →">+10s</button>
+      <button id="nextturn" title="Next turn  ]">⏩</button>
+      <select id="speed" title="Playback speed">
+        <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+        <option value="4">4×</option><option value="8">8×</option><option value="16">16×</option>
+      </select>
+      <label class="vol" title="Volume">🔊<input id="volume" type="range" min="0" max="100" step="5"></label>
+      <label class="vol" title="Background music"><input id="music" type="checkbox"> ♪</label>
+      <div id="timeline"><div id="marks"></div><input id="seek" type="range" min="0" max="1" value="0" step="1" disabled></div>
+      <span id="time">0:00 / –:––</span>
+    </div>
+    <div id="status"></div>
+
+    <div id="stats"></div>
+  </section>
+
+  <aside id="right">
+    <nav class="tabs">
+      <button id="tab-games" class="active">Games <span id="gamecount"></span></button>
+      <button id="tab-turns">Turns <span id="turncount"></span></button>
+    </nav>
+    <div id="games"></div>
+    <div id="turns" hidden><p class="dim pad">Pick a game to see its turns.</p></div>
+  </aside>
+</main>
+
+<script src="demo/engine/hwengine.js"></script>
+<script src="demo/mount.js"></script>
+<script type="module" src="demo/player.js"></script>
+</body>
+</html>

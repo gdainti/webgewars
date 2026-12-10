@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Apply the web-player patches to the pristine engine sources (idempotent: resets files first)."""
+import subprocess, sys, os
+HW = sys.argv[1]
+P = os.path.join(HW, 'hedgewars')
+subprocess.check_call(['git', '-C', HW, 'checkout', '-q', '--', 'hedgewars'])
+
+def patch(name, edits):
+    path = os.path.join(P, name)
+    s = open(path, encoding='latin-1').read()
+    for old, new, *cnt in edits:
+        n = s.count(old)
+        want = cnt[0] if cnt else 1
+        if n != want:
+            sys.exit(f'{name}: expected {want} match(es), found {n} for:\n{old}')
+        s = s.replace(old, new)
+    open(path, 'w', encoding='latin-1').write(s)
+
+# --- declarations that disagree with the real SDL2 signatures (a mismatch traps in wasm)
+patch('SDLh.pas', [
+    ('function  SDL_DestroyWindow(window: PSDL_Window): LongInt;', 'procedure SDL_DestroyWindow(window: PSDL_Window);'),
+    ('procedure SDL_SetWindowFullscreen(window: PSDL_Window; flags: LongWord);', 'function  SDL_SetWindowFullscreen(window: PSDL_Window; flags: LongWord): LongInt;'),
+    ('function  Mix_LoadMUS_RW(src: PSDL_RWops): PMixMusic;', 'function  Mix_LoadMUS_RW(src: PSDL_RWops; freesrc: LongInt): PMixMusic;'),
+    ('function  Mix_PauseMusic(music: PMixMusic): LongInt;', 'procedure Mix_PauseMusic;'),
+    ('function  Mix_ResumeMusic(music: PMixMusic): LongInt;', 'procedure Mix_ResumeMusic;'),
+])
+patch('uSound.pas', [
+    ('Mix_LoadMUS_RW(rwopsOpenRead(s))', 'Mix_LoadMUS_RW(rwopsOpenRead(s), 1)', 2),
+    ('Mix_PauseMusic(Mus)', 'Mix_PauseMusic()'),
+    ('Mix_ResumeMusic(Mus)', 'Mix_ResumeMusic()'),
+])
+
+# --- frame-driven main loop: the browser calls HW_Frame instead of the engine looping forever
+patch('hwengine.pas', [
+    ('function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;\n\nprocedure preInitEverything();',
+     'function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;\n'
+     'function HW_Frame(lag: LongInt): LongInt; cdecl; export;\n'
+     'function HW_Advance(ticks: LongInt): LongInt; cdecl; export;\n'
+     'function HW_GameTicks: LongInt; cdecl; export;\n'
+     'function HW_GameState: LongInt; cdecl; export;\n'
+     '\nprocedure preInitEverything();'),
+    ('///////////////////////////////////////////////////////////////////////////////\nfunction DoTimer(Lag: LongInt): boolean;',
+     'var webLag: LongInt;\n    webTerminated: boolean;\n\nfunction DoTimer(Lag: LongInt): boolean;'),
+    ('    while (not isTerminated) and allOK do\n    begin\n        wheelEvent:= false;',
+     '    {$IFNDEF WEBGL}while (not isTerminated) and allOK do{$ENDIF}\n    begin\n        wheelEvent:= false;'),
+    ('        CurrTime:= SDL_GetTicks();\n        if PrevTime + longword(cTimerInterval) <= CurrTime then\n        begin\n'
+     '            isTerminated:= isTerminated or DoTimer(CurrTime - PrevTime);\n            PrevTime:= CurrTime;\n        end\n'
+     '        else SDL_Delay(1);\n        IPCCheckSock();\n',
+     '{$IFDEF WEBGL}\n        isTerminated:= isTerminated or DoTimer(webLag);\n        webTerminated:= isTerminated;\n{$ELSE}\n'
+     '        CurrTime:= SDL_GetTicks();\n        if PrevTime + longword(cTimerInterval) <= CurrTime then\n        begin\n'
+     '            isTerminated:= isTerminated or DoTimer(CurrTime - PrevTime);\n            PrevTime:= CurrTime;\n        end\n'
+     '        else SDL_Delay(1);\n        IPCCheckSock();\n{$ENDIF}\n'),
+    ('    MainLoop;\nend;\n\nprocedure Game;',
+     '    {$IFNDEF WEBGL}MainLoop;{$ENDIF}\nend;\n\nprocedure Game;'),
+    ('    GameRoutine;\n    // clean up all the memory allocated\n    freeEverything(true);',
+     '    GameRoutine;\n    // clean up all the memory allocated\n    {$IFNDEF WEBGL}freeEverything(true);{$ENDIF}'),
+    ('{$IFDEF HWLIBRARY}\nfunction RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;\nbegin',
+     '''{$IFDEF HWLIBRARY}
+// one browser frame: pump input, advance the game by lag ms and draw. Returns 1 when the game is over
+function HW_Frame(lag: LongInt): LongInt; cdecl; export;
+begin
+    webLag:= lag;
+    webTerminated:= false;
+    MainLoop;
+    if webTerminated or (not allOK) then
+        HW_Frame:= 1
+    else
+        HW_Frame:= 0;
+end;
+
+// simulate without drawing (seeking). Returns the ticks that could not be simulated
+function HW_Advance(ticks: LongInt): LongInt; cdecl; export;
+var n: LongInt;
+begin
+    fastScrolling:= true;
+    while (ticks > 0) and (GameState = gsGame) and allOK do
+        begin
+        if ticks > 100 then n:= 100 else n:= ticks;
+        inc(RealTicks, n);
+        DoGameTick(n);
+        dec(ticks, n)
+        end;
+    fastScrolling:= false;
+    // the skipped ticks dropped their visual gears: refresh health bars and the wind indicator
+    AddVisualGear(0, 0, vgtTeamHealthSorter);
+    AddVisualGear(0, 0, vgtSmoothWindBar);
+    HW_Advance:= ticks
+end;
+
+function HW_GameTicks: LongInt; cdecl; export;
+begin
+    HW_GameTicks:= GameTicks
+end;
+
+function HW_GameState: LongInt; cdecl; export;
+begin
+    HW_GameState:= ord(GameState)
+end;
+
+function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;
+begin'''),
+])
+# --- GL2 matrix code self-checks against legacy GL, which WebGL does not have
+patch('uMatrix.pas', [
+    ('    glPushMatrix;\n    glLoadMatrixf', '{$IFNDEF WEBGL}\n    glPushMatrix;\n    glLoadMatrixf'),
+    ('    {$ENDIF}\n\nend;\n\n\nend.', '    {$ENDIF}\n{$ENDIF}\nend;\n\n\nend.'),
+])
+# --- headless analysis: let JS drive the simulation in chunks instead of one giant tick
+patch('uGame.pas', [
+    ('            Lag:= maxCheckedGameDuration + 60000;', '            {$IFNDEF WEBGL}Lag:= maxCheckedGameDuration + 60000;{$ENDIF}'),
+])
+
+# --- analysis events (turn start, ammo used, damage, poison, skip) reported to JS via hw_event (shim.c)
+patch('SDLh.pas', [
+    ('procedure SDL_DestroyWindow(window: PSDL_Window);',
+     'procedure hw_event(kind, a, b, c, d: LongInt); cdecl; external SDLLibName;\nprocedure SDL_DestroyWindow(window: PSDL_Window);'),
+])
+patch('uStats.pas', [
+    ('procedure AmmoUsed(am: TAmmoType);\nprocedure HedgehogPoisoned',
+     'procedure WebTurnStart;\nprocedure AmmoUsed(am: TAmmoType);\nprocedure HedgehogPoisoned'),
+    ('uses uSound, uLocale, uVariables, uUtils, uIO, uCaptions, uMisc, uConsole, uScript;',
+     'uses uSound, uLocale, uVariables, uUtils, uIO, uCaptions, uMisc, uConsole, uScript, SDLh;'),
+    ('procedure HedgehogPoisoned(Gear: PGear; Attacker: PHedgehog);\nbegin\n',
+     """// team index * 16 + hedgehog index, or -1
+function WebHogId(h: PHedgehog): LongInt;
+var t, i: LongInt;
+begin
+    WebHogId:= -1;
+    if h = nil then exit;
+    for t:= 0 to Pred(TeamsCount) do
+        for i:= 0 to cMaxHHIndex do
+            if @(TeamsArray[t]^.Hedgehogs[i]) = h then
+                begin
+                WebHogId:= t * 16 + i;
+                exit
+                end
+end;
+
+procedure WebTurnStart;
+begin
+    hw_event(1, WebHogId(CurrentHedgehog), 0, 0, 0)
+end;
+
+procedure HedgehogPoisoned(Gear: PGear; Attacker: PHedgehog);
+begin
+    hw_event(5, WebHogId(Gear^.Hedgehog), WebHogId(Attacker), 0, 0);
+"""),
+    ('procedure HedgehogDamaged(Gear: PGear; Attacker: PHedgehog; Damage: Longword; killed: boolean);\nbegin\n',
+     'procedure HedgehogDamaged(Gear: PGear; Attacker: PHedgehog; Damage: Longword; killed: boolean);\nbegin\n'
+     'hw_event(3, WebHogId(Gear^.Hedgehog), WebHogId(Attacker), Damage, ord(killed));\n'),
+    ('procedure Skipped;\nbegin\n', 'procedure Skipped;\nbegin\nhw_event(4, WebHogId(CurrentHedgehog), 0, 0, 0);\n'),
+    ('procedure AmmoUsed(am: TAmmoType);\nbegin\n', 'procedure AmmoUsed(am: TAmmoType);\nbegin\nhw_event(2, WebHogId(CurrentHedgehog), ord(am), 0, 0);\n'),
+])
+patch('uTeams.pas', [
+    ('    s: ansistring;\nbegin\nif PlacingHogs or PlacingKings then', '    s: ansistring;\nbegin\nWebTurnStart;\nif PlacingHogs or PlacingKings then'),
+])
+# --- more analysis events: wind per turn, sudden death, water rise
+patch('uStats.pas', [
+    ('procedure WebTurnStart;\nprocedure AmmoUsed', 'procedure WebTurnStart;\nprocedure WebEvent(kind, a, b: LongInt);\nprocedure AmmoUsed'),
+    ('procedure WebTurnStart;\nbegin', 'procedure WebEvent(kind, a, b: LongInt);\nbegin\n    hw_event(kind, a, b, 0, 0)\nend;\n\nprocedure WebTurnStart;\nbegin'),
+])
+patch('uTeams.pas', [
+    ('    w:= hwFloat2Float(cWindSpeed);\n', '    w:= hwFloat2Float(cWindSpeed);\n    WebEvent(6, round(w * 100000000), 0);\n'),
+])
+patch('uGears.pas', [
+    ("    ScriptCall('onSuddenDeath');", "    WebEvent(7, 0, 0);\n    ScriptCall('onSuddenDeath');"),
+    ('            bDuringWaterRise:= true;\n', '            bDuringWaterRise:= true;\n            WebEvent(8, cWaterRise, 0);\n'),
+])
+# --- stats: hog switches within a turn, and a health query for end-of-game survivors
+patch('uStats.pas', [
+    ('procedure WebTurnStart;\nprocedure WebEvent', 'procedure WebTurnStart;\nprocedure WebHogSwitch(h: PHedgehog);\nprocedure WebEvent'),
+    ('procedure WebTurnStart;\nbegin', 'procedure WebHogSwitch(h: PHedgehog);\nbegin\n    hw_event(9, WebHogId(h), 0, 0, 0)\nend;\n\nprocedure WebTurnStart;\nbegin'),
+])
+patch('uTeams.pas', [
+    ('procedure SwitchCurrentHedgehog(newHog: PHedgehog);\nvar oldCI, newCI: boolean;\n    oldHH: PHedgehog;\nbegin\n',
+     'procedure SwitchCurrentHedgehog(newHog: PHedgehog);\nvar oldCI, newCI: boolean;\n    oldHH: PHedgehog;\nbegin\n    WebHogSwitch(newHog);\n'),
+])
+patch('hwengine.pas', [
+    ('function HW_GameState: LongInt; cdecl; export;\n\nprocedure preInitEverything();',
+     'function HW_GameState: LongInt; cdecl; export;\nfunction HW_HogHealth(id: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
+    ('function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;\nbegin',
+     """// health of hog (team index * 16 + hog index), or -1 when it is dead or does not exist
+function HW_HogHealth(id: LongInt): LongInt; cdecl; export;
+var t, i: LongInt;
+begin
+    HW_HogHealth:= -1;
+    t:= id div 16;
+    i:= id mod 16;
+    if (id < 0) or (t >= TeamsCount) or (i > cMaxHHIndex) then exit;
+    if TeamsArray[t]^.Hedgehogs[i].Gear <> nil then
+        HW_HogHealth:= TeamsArray[t]^.Hedgehogs[i].Gear^.Health
+    else if TeamsArray[t]^.Hedgehogs[i].GearHidden <> nil then
+        HW_HogHealth:= TeamsArray[t]^.Hedgehogs[i].GearHidden^.Health
+end;
+
+function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;
+begin"""),
+])
+patch('hwengine.pas', [
+    ('     , uPhysFSLayer, uCursor, uRandom', '     , uPhysFSLayer, uVisualGearsList, uCursor, uRandom'),
+])
+# --- map shape for the games list: 256x128 coverage map of the current land
+patch('hwengine.pas', [
+    ('function HW_HogHealth(id: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();',
+     'function HW_HogHealth(id: LongInt): LongInt; cdecl; export;\nfunction HW_LandPreview: pointer; cdecl; export;\n\nprocedure preInitEverything();'),
+    ('var webLag: LongInt;\n', 'var webLag: LongInt;\n    webPreview: array[0..32767] of byte;\n'),
+    ('function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;\nbegin',
+     """function HW_LandPreview: pointer; cdecl; export;
+var x, y, xx, yy, t, lw, lh: LongInt;
+begin
+    lw:= LAND_WIDTH div 256;
+    lh:= LAND_HEIGHT div 128;
+    if (lw > 0) and (lh > 0) then
+        for y:= 0 to 127 do
+            for x:= 0 to 255 do
+                begin
+                t:= 0;
+                for yy:= y * lh to y * lh + lh - 1 do
+                    for xx:= x * lw to x * lw + lw - 1 do
+                        if Land[yy, xx] <> 0 then
+                            inc(t);
+                webPreview[y * 256 + x]:= t * 255 div (lh * lw)
+                end;
+    HW_LandPreview:= @webPreview[0]
+end;
+
+function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;
+begin"""),
+])
+# --- sound while seeking, volume, and camera control from the page
+patch('hwengine.pas', [
+    ('function HW_LandPreview: pointer; cdecl; export;\n\nprocedure preInitEverything();',
+     'function HW_LandPreview: pointer; cdecl; export;\nfunction HW_Pan(dx, dy: LongInt): LongInt; cdecl; export;\n'
+     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
+    ('var n: LongInt;\nbegin\n    fastScrolling:= true;\n',
+     'var n: LongInt;\nbegin\n    fastScrolling:= true;\n'
+     '    // no sounds for the skipped part, and cut whatever is still playing\n'
+     '    if not fastUntilLag then Mix_HaltChannel(-1);\n    fastUntilLag:= true;\n'),
+    ('    fastScrolling:= false;\n    // the skipped ticks', '    fastScrolling:= false;\n    fastUntilLag:= false;\n    // the skipped ticks'),
+    ('function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;\nbegin',
+     """// drag the camera by screen pixels; it stays there until the game focuses on something again
+function HW_Pan(dx, dy: LongInt): LongInt; cdecl; export;
+begin
+    FollowGear:= nil;
+    inc(WorldDx, round(dx * zoom / 2));
+    inc(WorldDy, round(dy * zoom / 2));
+    HW_Pan:= 0
+end;
+
+// d = 0 resets the zoom, otherwise zoom by d steps (positive = closer)
+function HW_Zoom(d: LongInt): LongInt; cdecl; export;
+begin
+    if d = 0 then
+        ZoomValue:= UserZoom
+    else
+        ZoomValue:= ZoomValue + d * cZoomDelta;
+    if ZoomValue > cMinZoomLevel then ZoomValue:= cMinZoomLevel;
+    if ZoomValue < cMaxZoomLevel then ZoomValue:= cMaxZoomLevel;
+    HW_Zoom:= 0
+end;
+
+// 0..100
+function HW_SetVolume(pct: LongInt): LongInt; cdecl; export;
+begin
+    HW_SetVolume:= ChangeVolume(pct * MIX_MAX_VOLUME div 100 - Volume)
+end;
+
+function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;
+begin"""),
+])
+print('engine patched')

@@ -1,0 +1,158 @@
+# Webgewars
+
+A browser port of the [Hedgewars](https://hedgewars.org) engine (`../hw`, GPLv2), covering the
+two original training missions: **Basic Bazooka Training** and **Basic Grenade Training**.
+Physics, rendering and mission scripts are ported from the original source, not approximated.
+
+## Run
+
+No build step. Plain ES modules served over HTTP:
+
+```bash
+python3 -m http.server 8099
+# open http://localhost:8099/          (mission menu)
+#      http://localhost:8099/?m=bazooka
+#      http://localhost:8099/?m=grenade
+```
+
+## Controls (Hedgewars defaults)
+
+| Key | Action |
+|-----|--------|
+| Mouse move | Pan the camera (click the game once to capture the mouse; Esc releases it) |
+| Mouse wheel | Zoom in / out (Shift: smaller steps), middle click resets |
+| Right click / Tab | Ammo menu: point at a weapon and left click (or ↑ ↓ + Enter / Space) |
+| F1, F2 | Select weapon by slot (Bazooka = F1, Grenade = F2) |
+| ↑ ↓ | Aim (hold Shift for precise aim) |
+| ← → | Walk / turn (turn only in the grenade mission: `gfArtillery`) |
+| Space | Hold to charge, release to fire |
+| 1–5 | Grenade timer |
+| Shift + 1–5 | Grenade bounciness |
+
+## What is ported
+
+- **Fixed-point maths** (`src/fixed.js`): classic 64-bit `hwFloat` with 32 fractional bits, on BigInt.
+- **Simulation** (`src/gears.js`, `src/engine.js`): 1 ms ticks (`DoGameTick`), `doStepFallingGear`,
+  bazooka (`doStepShell`, wind every tick), grenade (`doStepBomb`, fuse, bounciness),
+  targets (`doStepTarget`/`doStepCase`), `doMakeExplosion`, water skipping/drowning,
+  gear collision circles in the land mask (`AddCI`), walking (`MakeHedgehogsStep`), the firing formula.
+- **Missions** (`src/missions.js`): line-by-line ports of the Lua scripts, with every phase,
+  target position, scripted wind value, the limited-ammo retry, girders placed with
+  `TryPlaceOnLand`, and the Mushrooms map loaded from `map.png` + `mask.png`.
+- **Rendering** (`src/render.js`): the engine's own transform. At the default zoom (2.0) the world
+  is drawn 1:1 in screen pixels, with sprites at their logical sizes. Draw order follows
+  `DrawWorldStereo`: sky/horizon parallax, clouds and flakes, layered water and waves, land,
+  gears, explosion effects, crosshair, `sprPower` attack bar, captions, mission panel, wind bar
+  (bottom right), ammo menu. The camera is `MoveCamera` (dead-zone follow, relative-mouse
+  panning that releases the follow) plus `CameraBounds`, with zoom 1.0–3.0 eased at 0.002/ms.
+
+All images and the font are the original Hedgewars files (Nature theme).
+
+## Not included
+
+Sound, jumping, the bottom team health bar, other weapons/missions.
+
+## Layout
+
+```
+src/fixed.js, sintable.js  hwFloat maths
+src/constants.js           engine constants and flags
+src/land.js                land mask/pixels, map loading, TryPlaceOnLand, collision
+src/gears.js               gear physics
+src/vgears.js              visual gears (clouds, flakes, explosions, smoke, splashes)
+src/engine.js              world, hog control, weapons, script API
+src/missions.js            the two training missions
+src/render.js              renderer and HUD
+src/input.js, main.js      input, bootstrap
+assets/                    original Hedgewars assets
+```
+
+Licensed GPLv2, same as Hedgewars.
+
+## Demo player (`demo.html`)
+
+Plays Hedgewars demo files (`.hwd`) in the browser with pause, speed, seeking **in both directions**,
+a per-turn list (hog, wind, weapons, who got hurt, Sudden Death / water rise markers) and game statistics.
+Added demos are kept in the browser (IndexedDB) and listed with date, game type, theme and map shape.
+
+It does not use the JS engine in `src/`. A demo only stores inputs, so it must be re-simulated bit-exactly;
+the player runs the **original engine compiled to WebAssembly** (`demo/engine/`), built from the
+Hedgewars 1.0.0 release sources (protocol 59 — demos named `*.59.hwd`).
+
+- `demo/player.js` — page logic. The engine cannot run backwards: seeking back starts a fresh engine
+  instance and fast-forwards it without drawing.
+- `demo/analyze-worker.js` — runs the whole demo headless in a worker and collects the events that the
+  patched engine raises (turn start, weapon used, damage, kill, wind, Sudden Death, water rise).
+- `demo/analysis.js` — turns and statistics from those events. `demo/hwd.js` — demo file parser.
+- `demo/data/` — the game's `Data` directory packed into three blobs: `hwdata`, `hwsounds`, `hwmusic` (music is only fetched when enabled).
+
+### Rebuilding the engine (`wasm/`)
+
+Needs podman. Everything happens in `wasm/build/` (a private clone of `../hw`; that checkout is not modified).
+
+```sh
+cd wasm
+podman build -t webgewars-toolchain -f Containerfile .          # Emscripten + GHC (pas2c) + Rust
+git clone --local --no-hardlinks ../../hw build/hw && git -C build/hw checkout 6a0827175   # 1.0.0 release
+python3 patch-engine.py build/hw                                 # frame-driven loop, analysis events
+./run.sh /wasm/build-pas2c.sh                                    # Pascal -> C
+./run.sh /wasm/build-wasm.sh                                     # C -> build/out/hwengine.{js,wasm}
+cp build/out/hwengine.* ../demo/engine/
+python3 pack-data.py ../demo/data <Hedgewars install>/Data build/shaders-overlay
+```
+
+`wasm/test/headless.cjs` and `wasm/test/batch.sh` replay demos in Node to check they stay in sync.
+
+Sound: volume slider and a music toggle (sound is held while paused, seeking or above 2× speed).
+Camera: drag to pan, wheel to zoom, double-click to reset zoom; it re-centres when the game focuses on something.
+In The Specialists, hogs are shown by role (Soldier, Engineer, …) instead of their team-file names.
+
+Known limits: games on hand-drawn maps crash the engine build.
+The engine and game data are GPLv2 (Hedgewars).
+
+## Server, shared library and deployment
+
+`npm start` (`node server/index.mjs`, no npm dependencies) serves the site on port 5036 and keeps the
+shared library of demos in `data/demos` (`DATA_DIR`): `<sha256>.hwd`, `.meta.json`, `.analysis.json`.
+
+- A demo's id is the sha256 of its file. Uploading one that is already stored returns the stored
+  record: it is not stored or analyzed again, whatever its file name.
+- The analysis is still computed in a visitor's browser (the engine in a worker). The first result
+  is sent to the server and kept; everyone else downloads it. The server checks its shape, not its
+  truth, so anyone who can reach the site could submit a wrong analysis for a demo not yet analyzed.
+- Everyone sees every uploaded demo. There is no delete in the page: remove the three files of a
+  demo from `data/demos` and restart the container.
+- Limits: 4 MB per demo, 5000 demos, 400 uploads per IP per 10 minutes.
+
+`npm test` runs the server tests.
+
+### Deployment
+
+Same way as slicefall and queesti. Pushing to `master` runs `.github/workflows/deploy.yml`: tests,
+then the image `ghcr.io/gdainti/webgewars:latest` and `:sha-<commit>`, then the deployment webhook,
+which runs `/opt/docker/webgewars/deploy.sh` on the server (pull, restart, wait until healthy).
+
+The image has no build step: `demo/engine/` and `demo/data/` (about 180 MB, the largest file 85 MB)
+are committed build products. Rebuild them as described under "Demo player" and commit the result.
+
+**GitHub** (repo → Settings → Environments → `production`, deployment branches: only `master`):
+
+| Name             | Type     | Value                                         |
+| ---------------- | -------- | --------------------------------------------- |
+| `WEBHOOK_URL`    | secret   | URL of the `webgewars` hook on the server     |
+| `WEBHOOK_SECRET` | secret   | the token of that hook in `/opt/webhooks/hooks.json` |
+| `APP_URL`        | variable | optional, the public URL                      |
+
+**Server:** `/opt/docker/webgewars` holds `compose.yaml`, `deploy.sh`, `.env` and `data/`. CI does not
+sync `compose.yaml` or `deploy.sh`; copy them again when they change.
+
+**Nginx Proxy Manager:** proxy host → scheme `http`, host `webgewars`, port `5036`, with a client
+body size of at least 4 MB (the default 1 MB is enough for ordinary demos, which are about 100 KB).
+
+### Events chat (tg-pigeon)
+
+With `TG_PIGEON_URL` and `TG_PIGEON_TOKEN` in the server's `.env` (same values as slicefall), and only
+in production, the server posts: the container starting, a demo added (several at once become one
+message), a demo playing (once per demo per page visit), and the page closed with how long it was
+open. The browser sends facts to `POST /api/events`; `server/events.mjs` writes every message.
+Visitors show as a random 6-character id kept in their browser.

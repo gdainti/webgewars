@@ -1,0 +1,27 @@
+# Production: copy to /opt/docker/webgewars on the server, next to deploy.sh and .env
+services:
+  webgewars:
+    image: ghcr.io/gdainti/webgewars:${TAG:-latest}
+    container_name: webgewars
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+    networks:
+      - internet-grid
+    # The app writes only to /data, and needs no Linux capabilities
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+networks:
+  internet-grid:
+    external: true

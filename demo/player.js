@@ -1,0 +1,769 @@
+// Demo player page: runs the original Hedgewars engine (WebAssembly build, see wasm/) on an uploaded demo.
+//
+// Playback is driven from here, one engine call per browser frame:
+//   HW_Frame(ms)    advance the game by ms and draw
+//   HW_Advance(ms)  advance without drawing (used for seeking)
+// The engine cannot run backwards. Seeking back starts a fresh engine instance and fast-forwards it.
+import { parseDemo, hogById } from './hwd.js';
+import { buildTurns, computeStats } from './analysis.js';
+import { ammoName } from './ammo.js';
+import { listGames, deleteGame, dateFromName } from './store.js';
+
+const W = 1280, H = 720;
+const $ = (id) => document.getElementById(id);
+const el = {
+  file: $('file'), stage: $('stage'), drop: $('drop'), overlay: $('overlay'), status: $('status'),
+  play: $('play'), restart: $('restart'), back: $('back'), fwd: $('fwd'), prev: $('prevturn'), next: $('nextturn'),
+  speed: $('speed'), volume: $('volume'), music: $('music'), seek: $('seek'), marks: $('marks'), time: $('time'),
+  turns: $('turns'), turncount: $('turncount'), stats: $('stats'), gameinfo: $('gameinfo'),
+  games: $('games'), gamecount: $('gamecount'), tabGames: $('tab-games'), tabTurns: $('tab-turns'),
+};
+
+const S = {
+  packs: {},           // loaded data packs by name: { index, blob }
+  volume: +(localStorage.getItem('hw-volume') ?? 60),
+  music: localStorage.getItem('hw-music') !== '0',
+  games: [],           // library records: the server's facts, plus bytes and analysis once loaded
+  game: null,          // the open library record
+  opening: null, reported: new Set(),
+  lastDraw: 0,
+  demo: null,          // Uint8Array of the demo file
+  info: null,          // parsed demo header
+  M: null,             // engine instance
+  canvas: null,
+  gen: 0,              // bumped whenever the engine instance is replaced
+  booting: false,
+  paused: false,
+  speed: 1,
+  over: false,         // demo reached its end
+  seekTarget: null,    // tick the engine is fast-forwarding to
+  total: 0,            // demo length in ticks (known after analysis)
+  turns: [],
+  stats: null,
+  currentTurn: -1,
+  dragging: false,
+  acc: 0,
+};
+
+// ---------------------------------------------------------------- helpers
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function fmt(ticks) {
+  const s = Math.max(0, Math.floor(ticks / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
+}
+const dot = (color) => `<span class="dot" style="background:${esc(color)}"></span>`;
+function hogLabel(id, withTeam = false) {
+  const h = hogById(S.info, id);
+  if (!h) return '<span class="dim">nobody</span>';
+  return `<span class="tname"${h.hog.realName ? ` title="${esc(h.hog.realName)}"` : ''}>${dot(h.team.color)}<span>${esc(h.hog.name)}${withTeam ? ` <span class="dim">(${esc(h.team.name)})</span>` : ''}</span></span>`;
+}
+const teamLabel = (t) => `<span class="tname">${dot(t.color)}<span>${esc(t.name)}${t.owner ? ` <span class="dim">· ${esc(t.owner)}</span>` : ''}</span></span>`;
+function setStatus(msg, isError = false) { el.status.textContent = msg || ''; el.status.classList.toggle('err', !!isError); }
+function overlay(msg) { el.overlay.hidden = !msg; el.overlay.textContent = msg || ''; }
+const ticksNow = () => (S.M ? S.M._hwengine_HW_GameTicks() : 0);
+
+// ---------------------------------------------------------------- engine lifecycle
+
+function teardown() {
+  const M = S.M;
+  S.M = null;
+  if (M) {
+    try { M.JSEvents.removeAllEventListeners(); } catch (e) { /* not fatal */ }
+    try { M.SDL2?.audioContext?.close(); } catch (e) { /* not fatal */ }
+  }
+  if (S.canvas) {
+    // free the old instance's textures right away instead of waiting for garbage collection
+    try { const gl = S.canvas.getContext('webgl'); gl && gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch (e) { /* ignore */ }
+    S.canvas.remove();
+    S.canvas = null;
+  }
+}
+
+const engineLog = [];
+function logLine(s) { engineLog.push(s); if (engineLog.length > 300) engineLog.splice(0, 150); }
+
+async function boot(target = 0) {
+  const gen = ++S.gen;
+  S.booting = true; S.over = false; S.seekTarget = null; S.acc = 0;
+  teardown();
+  overlay(target > 0 ? `Rewinding to ${fmt(target)}…` : 'Starting engine…');
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'canvas'; canvas.width = W; canvas.height = H;
+    // the engine would grab the mouse (pointer lock) to move its camera; the camera follows the action on its own
+    canvas.requestPointerLock = () => Promise.resolve();
+    el.stage.prepend(canvas);
+    S.canvas = canvas;
+    const M = await createHWEngine({
+      canvas,
+      locateFile: (p) => 'demo/engine/' + p,
+      print: logLine, printErr: logLine,
+      // keep the engine's own key bindings (pause, quit…) out of the page: the player has its own controls
+      preRun: [(m) => { if (m.ENV) m.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = '#hw-no-keyboard'; }],
+    });
+    if (gen !== S.gen) return;
+    const args = ['/demo.hwd', '--prefix', '/Data', '--user-prefix', '/user', '--width', String(W), '--height', String(H)];
+    for (const name of ['hwdata', 'hwsounds', 'hwmusic']) if (S.packs[name]) hwMountData(M, S.packs[name].index, S.packs[name].blob);
+    if (!S.packs.hwsounds) args.push('--nosound');
+    if (!S.packs.hwmusic || !S.music) args.push('--nomusic');
+    M.FS.writeFile('/demo.hwd', S.demo);
+    M.callMain(args);
+    M._hwengine_HW_SetVolume(S.volume);
+    S.M = M;
+    S.seekTarget = target > 0 ? target : null;
+    if (!S.seekTarget) overlay('');
+  } catch (e) {
+    if (gen === S.gen) fail(e);
+  } finally {
+    if (gen === S.gen) S.booting = false;
+  }
+}
+
+function fail(e) {
+  console.error(e);
+  S.M = null; S.over = true;
+  overlay('The engine stopped.');
+  setStatus('Engine error: ' + (e && e.message || e) + '\n' + engineLog.slice(-8).join('\n'), true);
+}
+
+// ---------------------------------------------------------------- main loop
+
+let lastFrame = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(now - lastFrame, 100);
+  lastFrame = now;
+  const M = S.M;
+  if (!M || S.over) return;
+  try {
+    const st = M._hwengine_HW_GameState();
+    if (st < HW_STATE.game) {            // generating the map / loading
+      M._hwengine_HW_Frame(0);
+    } else if (S.seekTarget != null) {   // fast-forward without drawing, in slices so the page stays responsive
+      const t0 = performance.now();
+      let done = false;
+      while (performance.now() - t0 < 30) {
+        const rem = S.seekTarget - M._hwengine_HW_GameTicks();
+        if (rem <= 0 || M._hwengine_HW_GameState() !== HW_STATE.game) { done = true; break; }
+        const left = M._hwengine_HW_Advance(Math.min(rem, 2000));
+        if (left > 0) { done = true; break; }
+      }
+      // drawing is the expensive part: while seeking only refresh the picture a few times a second
+      if (done || now - S.lastDraw > 250) { S.lastDraw = now; if (M._hwengine_HW_Frame(0)) S.over = true; }
+      if (done) { S.seekTarget = null; overlay(''); } else overlay(`Seeking… ${fmt(M._hwengine_HW_GameTicks())} / ${fmt(S.seekTarget)}`);
+    } else {
+      S.acc += S.paused ? 0 : dt * S.speed;
+      let n = Math.floor(S.acc);
+      S.acc -= n;
+      let over = 0;
+      if (n === 0) over = M._hwengine_HW_Frame(0);
+      while (n > 0 && !over) { const step = Math.min(n, 100); over = M._hwengine_HW_Frame(step); n -= step; }
+      if (over) S.over = true;
+    }
+    if (S.over) { overlay(''); setStatus('End of demo.'); }
+    syncAudio();
+  } catch (e) {
+    fail(e);
+  }
+  updateUI();
+}
+requestAnimationFrame(frame);
+
+// The engine's mixer keeps running on its own clock, so hold it whenever the game is not playing at a
+// speed where sound makes sense.
+function syncAudio() {
+  const ctx = S.M && S.M.SDL2 && S.M.SDL2.audioContext;
+  if (!ctx) return;
+  const want = !S.paused && !S.over && S.seekTarget == null && S.speed <= 2 && S.volume > 0;
+  if (ctx.state === 'running' && !want) ctx.suspend();
+  else if (ctx.state === 'suspended' && want && navigator.userActivation?.hasBeenActive !== false) ctx.resume().catch(() => {});
+}
+
+function seek(t) {
+  if (!S.demo || S.booting) return;
+  t = Math.max(0, Math.round(t));
+  if (S.total) t = Math.min(t, S.total);
+  const cur = ticksNow();
+  if (!S.M || S.over || t < cur) boot(t);
+  else if (t > cur) S.seekTarget = t;
+}
+
+// ---------------------------------------------------------------- UI state
+
+function updateUI() {
+  const cur = ticksNow();
+  el.time.textContent = `${fmt(cur)} / ${S.total ? fmt(S.total) : '–:––'}`;
+  if (!S.dragging && S.total) el.seek.value = cur;
+  el.play.textContent = S.paused || S.over ? '▶' : '⏸';
+  // current turn
+  let idx = -1;
+  const T = S.turns;
+  if (T.length) {
+    let lo = 0, hi = T.length - 1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (T[mid].tick <= cur) { idx = mid; lo = mid + 1; } else hi = mid - 1; }
+  }
+  if (idx !== S.currentTurn) {
+    el.turns.querySelector('.turn.current')?.classList.remove('current');
+    S.currentTurn = idx;
+    const row = idx >= 0 && el.turns.querySelector(`.turn[data-i="${idx}"]`);
+    if (row) { row.classList.add('current'); row.scrollIntoView({ block: 'nearest' }); }
+  }
+}
+
+function setControls(enabled) {
+  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next]) b.disabled = !enabled;
+}
+setControls(false);
+
+el.play.onclick = () => { if (S.over) { S.paused = false; boot(0); } else S.paused = !S.paused; };
+el.restart.onclick = () => seek(0);
+el.back.onclick = () => seek(ticksNow() - 10000);
+el.fwd.onclick = () => seek((S.seekTarget ?? ticksNow()) + 10000);
+el.prev.onclick = () => stepTurn(-1);
+el.next.onclick = () => stepTurn(1);
+el.speed.onchange = () => { S.speed = +el.speed.value; };
+el.volume.value = S.volume; el.music.checked = S.music;
+el.volume.oninput = () => {
+  S.volume = +el.volume.value; localStorage.setItem('hw-volume', S.volume);
+  try { S.M?._hwengine_HW_SetVolume(S.volume); } catch (e) { /* engine gone */ }
+};
+el.music.onchange = async () => {
+  S.music = el.music.checked; localStorage.setItem('hw-music', S.music ? '1' : '0');
+  if (!S.demo) return;
+  // music is chosen when the engine starts: restart it at the current position
+  const at = S.seekTarget ?? ticksNow();
+  try { await ensurePacks(); boot(at); } catch (e) { setStatus(String(e.message || e), true); }
+};
+
+async function ensurePacks() {
+  const need = ['hwdata', 'hwsounds'].concat(S.music ? ['hwmusic'] : []);
+  for (const name of need) {
+    if (S.packs[name]) continue;
+    overlay(name === 'hwdata' ? 'Loading game data…' : name === 'hwsounds' ? 'Loading sounds…' : 'Loading music…');
+    S.packs[name] = await hwLoadData('demo/', name);
+  }
+}
+
+// ---------------------------------------------------------------- camera: drag to pan, wheel to zoom
+
+{
+  let drag = null, fx = 0, fy = 0;
+  const live = () => S.M && !S.booting && S.M._hwengine_HW_GameState() >= HW_STATE.game;
+  el.stage.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !S.M) return;
+    drag = { x: e.clientX, y: e.clientY }; fx = fy = 0;
+    el.stage.setPointerCapture(e.pointerId);
+    el.stage.classList.add('dragging');
+  });
+  el.stage.addEventListener('pointermove', (e) => {
+    if (!drag || !live()) return;
+    const k = W / (S.canvas ? S.canvas.clientWidth : W);
+    fx += (e.clientX - drag.x) * k; fy += (e.clientY - drag.y) * k;
+    drag = { x: e.clientX, y: e.clientY };
+    const dx = Math.trunc(fx), dy = Math.trunc(fy);
+    fx -= dx; fy -= dy;
+    if (dx || dy) try { S.M._hwengine_HW_Pan(dx, dy); } catch (err) { /* engine gone */ }
+  });
+  const end = () => { drag = null; el.stage.classList.remove('dragging'); };
+  el.stage.addEventListener('pointerup', end);
+  el.stage.addEventListener('pointercancel', end);
+  el.stage.addEventListener('wheel', (e) => {
+    if (!live()) return;
+    e.preventDefault();
+    try { S.M._hwengine_HW_Zoom(e.deltaY > 0 ? -1 : 1); } catch (err) { /* engine gone */ }
+  }, { passive: false });
+  el.stage.addEventListener('dblclick', () => { if (live()) try { S.M._hwengine_HW_Zoom(0); } catch (err) { /* engine gone */ } });
+}
+el.seek.addEventListener('input', () => { S.dragging = true; el.time.textContent = `${fmt(+el.seek.value)} / ${fmt(S.total)}`; });
+el.seek.addEventListener('change', () => { S.dragging = false; seek(+el.seek.value); });
+
+function stepTurn(dir) {
+  if (!S.turns.length) return;
+  const cur = ticksNow();
+  let i = S.currentTurn;
+  if (dir < 0) { if (i >= 0 && cur - S.turns[i].tick < 3000) i--; }   // like a music player: first press restarts the turn
+  else i++;
+  i = Math.max(0, Math.min(S.turns.length - 1, i));
+  seek(S.turns[i].tick);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!S.demo || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  switch (e.key) {
+    case ' ': el.play.click(); break;
+    case 'ArrowLeft': el.back.click(); break;
+    case 'ArrowRight': el.fwd.click(); break;
+    case '[': el.prev.click(); break;
+    case ']': el.next.click(); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+
+// ---------------------------------------------------------------- library of stored games
+
+function showTab(name) {
+  const games = name === 'games';
+  el.tabGames.classList.toggle('active', games); el.tabTurns.classList.toggle('active', !games);
+  el.games.hidden = !games; el.turns.hidden = games;
+}
+el.tabGames.onclick = () => showTab('games');
+el.tabTurns.onclick = () => showTab('turns');
+
+el.file.addEventListener('change', () => { addFiles([...el.file.files]); el.file.value = ''; });
+document.addEventListener('dragover', (e) => { e.preventDefault(); el.stage.classList.add('dragover'); });
+document.addEventListener('dragleave', () => el.stage.classList.remove('dragover'));
+document.addEventListener('drop', (e) => {
+  e.preventDefault(); el.stage.classList.remove('dragover');
+  addFiles([...e.dataTransfer.files]);
+});
+
+// The library lives on the server (server/index.mjs). A demo's id is the sha256 of its file, so a
+// demo somebody already added is neither stored nor analyzed again.
+const visitor = (() => {
+  let v = localStorage.getItem('hw-visitor');
+  if (!/^[0-9a-z]{6}$/.test(v || '')) { v = Math.random().toString(36).slice(2, 8).padEnd(6, '0'); localStorage.setItem('hw-visitor', v); }
+  return v;
+})();
+
+async function api(path, options) {
+  const res = await fetch('api/' + path, options);
+  let body = null;
+  try { body = await res.json(); } catch (e) { /* no body */ }
+  if (!res.ok && res.status !== 409) throw new Error((body && body.error) || `server answered ${res.status}`);
+  return body;
+}
+
+function mergeGame(meta) {
+  const game = S.games.find((g) => g.id === meta.id);
+  if (game) return Object.assign(game, meta);
+  const fresh = { ...meta, bytes: null, analysis: null };
+  S.games.push(fresh);
+  return fresh;
+}
+
+async function uploadDemo(bytes, name, date) {
+  const q = new URLSearchParams({ name, date: String(date), visitor });
+  const r = await api('demos?' + q, { method: 'POST', body: bytes });
+  const game = mergeGame(r.demo);
+  game.bytes ??= bytes;
+  return { game, created: r.created };
+}
+
+async function loadBytes(game) {
+  if (!game.bytes) {
+    const res = await fetch(`api/demos/${game.id}/file`);
+    if (!res.ok) throw new Error('could not load the demo file');
+    game.bytes = new Uint8Array(await res.arrayBuffer());
+  }
+  return game.bytes;
+}
+
+async function addFiles(files) {
+  let first = null, bad = 0, known = 0, failed = '';
+  for (const file of files) {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let info = null;
+      try { info = parseDemo(bytes); } catch (e) { /* not a demo */ }
+      if (!info || !info.teams.length) { bad++; continue; }
+      const { game, created } = await uploadDemo(bytes, file.name, dateFromName(file.name, file.lastModified));
+      if (!created) known++;
+      first ??= game;
+      renderGames();
+    } catch (e) { console.error(e); failed = String(e.message || e); break; }
+  }
+  renderGames();
+  pump();
+  const notes = [];
+  if (known) notes.push(`${known} demo${known > 1 ? 's were' : ' was'} already in the library.`);
+  if (bad) notes.push(`${bad} file${bad > 1 ? 's were' : ' was'} not a Hedgewars demo and ${bad > 1 ? 'were' : 'was'} skipped.`);
+  if (failed) notes.push(`Upload stopped: ${failed}`);
+  if (first && (files.length === 1 || !S.game)) await openGame(first);
+  if (notes.length) setStatus(notes.join(' '), !!(bad || failed));
+}
+
+async function openGame(game) {
+  try {
+    S.opening = game;
+    const bytes = await loadBytes(game);
+    if (S.opening !== game) return;
+    const info = parseDemo(bytes);
+    el.drop.style.display = 'none';
+    setStatus('');
+    S.game = game; S.demo = bytes; S.info = info;
+    S.turns = []; S.stats = null; S.total = 0; S.currentTurn = -1; S.paused = false;
+    el.seek.disabled = true; el.marks.innerHTML = '';
+    el.turncount.textContent = ''; el.stats.innerHTML = '';
+    renderGameInfo(game.name);
+    renderGames();
+    showTab('turns');
+    if (game.analysis) applyAnalysis(game);
+    else if (game.analyzed) {
+      el.turns.innerHTML = '<p class="dim pad">Loading the analysis…</p>';
+      api(`demos/${game.id}/analysis`).then((a) => { game.analysis = a; if (S.game === game) applyAnalysis(game); })
+        .catch((e) => { if (S.game === game) el.turns.innerHTML = `<p class="pad">${esc(e.message)}</p>`; });
+    } else {
+      el.turns.innerHTML = game.error ? analysisError(game) : '<p class="dim pad">Analyzing the game…</p>';
+      pump();
+    }
+    await ensurePacks();
+    if (S.game !== game) return;
+    setControls(true);
+    await boot(0);
+    if (S.game === game && !S.reported.has(game.id)) { S.reported.add(game.id); report({ type: 'playing', demo: game.id }); }
+  } catch (e) {
+    overlay('');
+    setStatus(String(e && e.message || e), true);
+  }
+}
+
+function renderGameInfo(fileName) {
+  const i = S.info;
+  const parts = [`<span>${esc(fileName)}</span>`];
+  parts.push(`<span class="chip">${esc(i.script || 'Normal game')}</span>`);
+  parts.push(`<span class="chip">${esc(i.map || i.theme || 'random map')}</span>`);
+  for (const t of i.teams) parts.push(`<span class="chip">${dot(t.color)}${esc(t.name)}${t.owner ? ` <span class="dim">· ${esc(t.owner)}</span>` : ''}</span>`);
+  el.gameinfo.innerHTML = parts.join('');
+}
+
+const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function renderGames() {
+  const games = [...S.games].sort((a, b) => b.date - a.date);
+  el.gamecount.textContent = games.length ? `(${games.length})` : '';
+  if (!games.length) {
+    el.games.innerHTML = '<p class="dim pad">No games yet. Use “Add demos…” or drop demo files anywhere on the page — they are stored on the server and listed here for everyone.</p>';
+    return;
+  }
+  el.games.innerHTML = games.map((g) => {
+    const sm = g.summary;
+    const state = g.error ? '<span class="bad">analysis failed</span>'
+      : sm ? `${fmt(sm.duration)} · ${sm.turns} turns${sm.finished === false ? ' · not finished' : ''}`
+      : g.id === Q.current ? `analyzing… ${Q.progress ? fmt(Q.progress) : ''}` : 'waiting for analysis';
+    const teams = g.teams.map((t, i) => {
+      const won = sm && sm.winners.includes(i);
+      return `<span class="gteam${won ? ' won' : ''}">${dot(t.color)}${esc(t.name)}${won ? ' ★' : ''}</span>`;
+    }).join('');
+    return `<div class="game${S.game === g ? ' current' : ''}" data-id="${esc(g.id)}">`
+      + (g.thumb ? `<img class="thumb" src="${esc(g.thumb)}" alt="Map shape">` : '<div class="thumb"></div>')
+      + `<div class="meta"><div class="date">${esc(dateFmt.format(new Date(g.date)))}</div>`
+      + `<div class="tags"><span class="chip">${esc(g.script || 'Normal game')}</span><span class="chip">${esc(g.map || g.theme || '?')}</span></div>`
+      + `<div class="gteams">${teams}</div><div class="dim small" data-state>${state}</div></div>`
+      + `</div>`;
+  }).join('');
+}
+
+el.games.addEventListener('click', async (e) => {
+  const row = e.target.closest('.game');
+  if (!row) return;
+  const game = S.games.find((g) => g.id === row.dataset.id);
+  if (!game) return;
+  openGame(game);
+});
+
+// map shape thumbnail from the engine's 256x128 land coverage map
+function makeThumb(preview) {
+  // crop to the rows that contain land, so the shape fills the thumbnail
+  let top = 0, bottom = 127;
+  const rowHas = (y) => { for (let x = 0; x < 256; x++) if (preview[y * 256 + x] > 24) return true; return false; };
+  while (top < 127 && !rowHas(top)) top++;
+  while (bottom > top && !rowHas(bottom)) bottom--;
+  top = Math.max(0, top - 4);
+  const h = Math.max(32, bottom - top + 1);
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = h;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(256, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < 256; x++) {
+    const a = (preview[(top + y) * 256 + x] || 0) / 255, i = (y * 256 + x) * 4;
+    img.data[i] = 28 + a * 200; img.data[i + 1] = 30 + a * 175; img.data[i + 2] = 90 + a * 40; img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c.toDataURL('image/png');
+}
+
+// ---------------------------------------------------------------- analysis (headless pass in a worker)
+
+// One game at a time; the open game jumps the queue. The worker is replaced now and then to release memory.
+const Q = { worker: null, jobs: 0, current: null, progress: 0 };
+
+function pump() {
+  if (Q.current) return;
+  const pending = (g) => !g.analyzed && !g.error;
+  const game = (S.game && pending(S.game)) ? S.game : [...S.games].sort((a, b) => b.date - a.date).find(pending);
+  if (!game) return;
+  if (!Q.worker || Q.jobs >= 6) {
+    Q.worker?.terminate();
+    Q.worker = new Worker('demo/analyze-worker.js');
+    Q.jobs = 0;
+    Q.worker.onmessage = onWorkerMessage;
+    Q.worker.onerror = (e) => finishJob({ error: e.message || 'worker failed' });
+  }
+  Q.current = game.id; Q.progress = 0; Q.jobs++;
+  const worker = Q.worker;
+  renderGames();
+  loadBytes(game).then((bytes) => {
+    const copy = bytes.slice().buffer;
+    worker.postMessage({ id: game.id, demo: copy }, [copy]);
+  }, (e) => finishJob({ error: String(e.message || e) }));
+}
+
+function onWorkerMessage(e) {
+  const m = e.data;
+  if (m.id !== Q.current) return;
+  if (m.progress != null) {
+    Q.progress = m.progress;
+    const label = `analyzing… ${fmt(m.progress)}`;
+    const row = [...el.games.querySelectorAll('.game')].find((r) => r.dataset.id === m.id);
+    if (row) row.querySelector('[data-state]').textContent = label;
+    if (S.game && S.game.id === m.id && !S.turns.length) el.turns.innerHTML = `<p class="dim pad">Analyzing the game… ${fmt(m.progress)}</p>`;
+    return;
+  }
+  finishJob(m);
+}
+
+async function finishJob(m) {
+  const game = S.games.find((g) => g.id === Q.current);
+  Q.current = null;
+  if (game) {
+    let payload;
+    if (m.error) {
+      game.error = { message: m.error, log: m.log || [] };
+      payload = { error: m.error };
+      Q.worker?.terminate(); Q.worker = null;   // the engine instance is in an unknown state
+    } else {
+      const { events, health, totalTicks } = m.analysis;
+      game.analysis = { events, health, totalTicks };
+      const info = parseDemo(game.bytes);
+      const turns = buildTurns(events);
+      const st = computeStats(events, turns, info, new Map(health), totalTicks);
+      // a demo that stops with several teams standing (players left, recording cut) has no winner
+      game.summary = { winners: st.winners.length === 1 ? [st.winners[0].index] : [], finished: st.winners.length <= 1,
+        turns: turns.length, duration: totalTicks };
+      game.thumb = makeThumb(m.analysis.preview);
+      game.analyzed = true;
+      payload = { analysis: game.analysis, summary: game.summary, thumb: game.thumb };
+    }
+    // share the result, so nobody else's browser has to work this demo out again
+    try {
+      const r = await api(`demos/${game.id}/analysis`, { method: 'PUT', body: JSON.stringify(payload) });
+      if (r && r.demo && r.demo.analyzed && !m.error) Object.assign(game, { summary: r.demo.summary, thumb: r.demo.thumb });
+    } catch (e) { console.error(e); }
+    if (S.game === game) { if (game.analysis) applyAnalysis(game); else el.turns.innerHTML = analysisError(game); }
+  }
+  renderGames();
+  pump();
+}
+
+const analysisError = (game) => `<p class="pad">Analysis failed: ${esc(game.error.message)}</p><pre class="pad dim small">${esc((game.error.log || []).join('\n'))}</pre>`;
+
+function applyAnalysis(game) {
+  const a = game.analysis;
+  S.total = a.totalTicks;
+  S.turns = buildTurns(a.events);
+  S.stats = computeStats(a.events, S.turns, S.info, new Map(a.health), a.totalTicks);
+  el.seek.max = S.total; el.seek.disabled = false;
+  S.currentTurn = -1;
+  renderTurns(); renderMarks(); renderStats();
+}
+
+async function loadLibrary() {
+  try {
+    for (const meta of await api('demos')) mergeGame(meta);
+  } catch (e) { console.error(e); setStatus(`Could not load the list of games: ${e.message}`, true); }
+  renderGames();
+  // games an earlier version of this page kept in the browser move to the server once
+  try {
+    for (const old of await listGames()) {
+      if (old.bytes) await uploadDemo(old.bytes, old.name, old.date);
+      await deleteGame(old.id);
+    }
+  } catch (e) { console.error(e); }
+  renderGames();
+  pump();
+}
+loadLibrary();
+
+// ---------------------------------------------------------------- events chat (server/events.mjs)
+
+const openedAt = Date.now();
+function report(event) {
+  const body = JSON.stringify({ ...event, visitor });
+  try { if (navigator.sendBeacon('api/events', body)) return; } catch (e) { /* fall through */ }
+  fetch('api/events', { method: 'POST', body, keepalive: true }).catch(() => {});
+}
+// pagehide fires once when the tab closes or navigates away (also on mobile, where unload does not)
+addEventListener('pagehide', (e) => {
+  if (e.persisted) return;
+  report({ type: 'closed', seconds: Math.round((Date.now() - openedAt) / 1000), ...(S.game ? { demo: S.game.id } : {}) });
+});
+
+// ---------------------------------------------------------------- turn list
+
+function windText(w) {
+  if (w == null) return '';
+  const pct = Math.round(Math.abs(w) * 100);
+  if (pct === 0) return '<span title="Wind">· 0%</span>';
+  return `<span title="Wind">${w < 0 ? '←' : ''} ${pct}% ${w > 0 ? '→' : ''}</span>`;
+}
+
+function renderTurns() {
+  const out = [];
+  S.turns.forEach((t, i) => {
+    const h = hogById(S.info, t.hog);
+    const color = h ? h.team.color : '#888';
+    const who = h ? `<b>${esc(h.hog.name)}</b> <span class="dim">${esc(h.team.name)}</span>` : 'unknown';
+    let html = `<div class="turn" data-i="${i}" data-tick="${t.tick}"><div class="top"><span class="n">#${t.n}</span>${dot(color)}`
+      + `<span class="who">${who}</span><span class="wind">${windText(t.wind)}</span><span class="at">${fmt(t.tick)}</span></div>`;
+    const extra = t.hogs.slice(1).map((id) => hogById(S.info, id)).filter(Boolean);
+    if (extra.length) html += `<div class="sub">switched to ${extra.map((x) => esc(x.hog.name)).join(', ')}</div>`;
+    const used = t.ammo.filter((a) => a.type !== 0).map((a) => esc(ammoName(a.type)) + (a.count > 1 ? ` ×${a.count}` : ''));
+    if (t.skipped && !used.length) used.push('skipped');
+    html += `<div class="sub">${used.length ? used.join(', ') : 'nothing used'}</div>`;
+    for (const v of t.victims.values()) {
+      const vh = hogById(S.info, v.hog);
+      if (!vh) continue;
+      const own = h && vh.teamIndex === h.teamIndex;
+      const bits = [];
+      if (v.damage) bits.push(`<span class="dmg">−${v.damage}</span>`);
+      if (v.poisoned) bits.push('<span class="dmg">poisoned</span>');
+      if (v.killed) bits.push('<span class="dead">died</span>');
+      html += `<div class="hit">${dot(vh.team.color)}<span>${esc(vh.hog.name)}${own ? (v.hog === t.hog ? ' <span class="dim">(self)</span>' : ' <span class="dim">(own team)</span>') : ''}</span>${bits.join(' ')}</div>`;
+    }
+    html += '</div>';
+    out.push(html);
+    for (const m of t.after) {
+      out.push(m.type === 'sd'
+        ? `<div class="marker sd" data-tick="${m.tick}">Sudden Death begins · ${fmt(m.tick)}</div>`
+        : `<div class="marker water" data-tick="${m.tick}">Water starts rising · ${fmt(m.tick)}</div>`);
+    }
+  });
+  if (S.stats) {
+    const w = S.stats.winners;
+    out.push(`<div class="marker end">${w.length === 1 ? 'Winner: ' + esc(w[0].name) : w.length ? 'Game ended — still alive: ' + w.map((x) => esc(x.name)).join(', ') : 'Draw'} · ${fmt(S.total)}</div>`);
+  }
+  el.turns.innerHTML = out.join('');
+  el.turncount.textContent = `(${S.turns.length})`;
+}
+
+el.turns.addEventListener('click', (e) => {
+  const row = e.target.closest('[data-tick]');
+  if (row) seek(+row.dataset.tick);
+});
+
+function renderMarks() {
+  if (!S.total) return;
+  const out = [];
+  const at = (tick, cls, title) => out.push(`<i class="${cls}" style="left:${(tick / S.total * 100).toFixed(3)}%" title="${esc(title)}"></i>`);
+  for (const t of S.turns) {
+    at(t.tick, '', `Turn ${t.n}`);
+    for (const m of t.after) at(m.tick, m.type, m.type === 'sd' ? 'Sudden Death' : 'Water starts rising');
+  }
+  for (const d of S.stats.deaths) at(d.tick, 'kill', 'A hedgehog died');
+  el.marks.innerHTML = out.join('');
+}
+
+// ---------------------------------------------------------------- statistics
+
+function topWeapons(map, n = 4) {
+  return [...map.entries()].filter(([type]) => type !== 0).sort((a, b) => b[1] - a[1]).slice(0, n)
+    .map(([type, count]) => `${esc(ammoName(type))} ×${count}`).join(', ') || '<span class="dim">—</span>';
+}
+const best = (rows, key) => { const m = Math.max(...rows.map((r) => r[key])); return m > 0 ? m : null; };
+const cell = (v, max) => `<td${max != null && v === max ? ' class="best"' : ''}>${v}</td>`;
+
+function renderStats() {
+  const st = S.stats;
+  const cards = [];
+
+  // --- result
+  {
+    let html = '<h3>Result</h3>';
+    if (st.winners.length === 1) html += `<p class="big">${teamLabel(st.winners[0])} won</p>`;
+    else if (st.winners.length === 0) html += '<p class="big">Draw — nobody survived</p>';
+    else html += `<p class="big">No winner yet</p><p class="dim">The demo ends with ${st.winners.length} teams still alive.</p>`;
+    html += `<p class="dim">${st.turns} turns · ${fmt(st.duration)}</p>`;
+    const alive = st.hogs.filter((h) => h.alive).sort((a, b) => b.health - a.health);
+    if (alive.length) html += `<p><b>Left alive:</b> ${alive.map((h) => `${hogLabel(h.id)} <span class="dim">${h.health} hp</span>`).join(' &nbsp; ')}</p>`;
+    if (st.eliminationOrder.length) {
+      html += '<p><b>Knocked out, in order:</b></p><table><tr><th>#</th><th class="l">Team</th><th>Turn</th><th>Time</th></tr>';
+      st.eliminationOrder.forEach((t, i) => {
+        html += `<tr><td>${i + 1}${i === 0 ? ' <span class="dim">first</span>' : ''}</td><td class="l">${teamLabel(t)}</td><td>#${t.eliminated.turn}</td><td>${fmt(t.eliminated.tick)}</td></tr>`;
+      });
+      html += '</table>';
+    }
+    const first = st.deaths[0], last = st.deaths[st.deaths.length - 1];
+    if (first) html += `<p><b>First to die:</b> ${hogLabel(first.hog, true)} <span class="dim">turn #${first.turn}${st.hogs.find((h) => h.id === first.hog)?.revived ? ', later resurrected' : ''}${first.killer >= 0 && first.killer !== first.hog ? ', by ' + esc(hogById(S.info, first.killer)?.hog.name ?? '?') : ''}</span></p>`;
+    if (last && last !== first) html += `<p><b>Last to die:</b> ${hogLabel(last.hog, true)} <span class="dim">turn #${last.turn}</span></p>`;
+    cards.push(`<div class="card">${html}</div>`);
+  }
+
+  // --- who hurt whom (teams)
+  {
+    const n = st.teams.length;
+    const matrix = (title, m, note) => {
+      let html = `<h3>${title}</h3><div class="scroll"><table><tr><th class="l">↓ attacker · victim →</th>${st.teams.map((t) => `<th title="${esc(t.name)}">${dot(t.color)} ${esc(t.name.length > 9 ? t.name.slice(0, 8) + '…' : t.name)}</th>`).join('')}</tr>`;
+      const max = Math.max(0, ...m.slice(0, n).flatMap((row, a) => row.filter((_, v) => v !== a)));
+      for (let a = 0; a <= n; a++) {
+        if (a === n && !m[n].some((x) => x)) continue;
+        html += `<tr><td class="l">${a < n ? `<span class="tname">${dot(st.teams[a].color)}${esc(st.teams[a].name)}</span>` : '<span class="dim">nobody (falls, water, mines…)</span>'}</td>`
+          + m[a].map((x, v) => `<td${a < n && a !== v && x === max && max > 0 ? ' class="best"' : ''}${a === v ? ' style="opacity:.6"' : ''}>${x || '<span class="dim">·</span>'}</td>`).join('') + '</tr>';
+      }
+      return html + `</table></div><p class="dim">${note}</p>`;
+    };
+    cards.push(`<div class="card">${matrix('Who attacked whom — turns with a hit', st.attacks, 'Number of turns in which the attacker hurt at least one hog of the victim. The diagonal is damage to their own team.')}</div>`);
+    cards.push(`<div class="card">${matrix('Damage dealt', st.damage, 'Total health taken.')}</div>`);
+    cards.push(`<div class="card">${matrix('Kills', st.kills, 'Hogs killed.')}</div>`);
+  }
+
+  // --- players
+  {
+    const T = st.teams;
+    const mx = { dealtEnemy: best(T, 'dealtEnemy'), kills: best(T, 'kills') };
+    let html = '<h3>Players</h3><div class="scroll"><table><tr><th class="l">Team</th><th>Turns</th><th>Skips</th><th>Dmg dealt</th><th>Per turn</th><th>To own</th><th>Dmg taken</th><th>Kills</th><th>Own kills</th><th>Hogs lost</th><th>Best turn</th><th class="l">Most used</th></tr>';
+    for (const t of T) {
+      html += `<tr><td class="l">${teamLabel(t)}</td><td>${t.turns}</td><td>${t.skips}</td>${cell(t.dealtEnemy, mx.dealtEnemy)}`
+        + `<td>${t.turns ? (t.dealtEnemy / t.turns).toFixed(1) : '–'}</td><td>${t.dealtTeam}</td><td>${t.taken}</td>${cell(t.kills, mx.kills)}<td>${t.teamKills}</td><td>${t.lost}</td>`
+        + `<td>${t.bestTurn ? `<a href="#" data-seek="${t.bestTurn.tick}" style="color:inherit">${t.bestTurn.damage} dmg, #${t.bestTurn.n}</a>` : '–'}</td>`
+        + `<td class="l">${topWeapons(t.weapons)}</td></tr>`;
+    }
+    cards.push(`<div class="card wide">${html}</table></div></div>`);
+  }
+
+  // --- hogs
+  {
+    const Hs = [...st.hogs].sort((a, b) => (b.dealtEnemy - a.dealtEnemy) || (b.turns - a.turns));
+    const mx = { turns: best(Hs, 'turns'), dealtEnemy: best(Hs, 'dealtEnemy'), kills: best(Hs, 'kills'), taken: best(Hs, 'taken') };
+    let html = '<h3>Hedgehogs</h3><div class="scroll"><table><tr><th class="l">Hog</th><th>Turns</th><th>Dmg dealt</th><th>Kills</th><th>To own</th><th>To self</th><th>Dmg taken</th><th class="l">Fate</th><th class="l">What it used</th></tr>';
+    for (const h of Hs) {
+      let fate = h.alive ? `alive, ${h.health} hp` : 'gone';
+      if (h.death) {
+        const k = hogById(S.info, h.death.killer);
+        fate = `died turn #${h.death.turn}` + (k && h.death.killer !== h.id ? ` — ${esc(k.hog.name)}` : h.death.killer === h.id ? ' — own doing' : '');
+      }
+      html += `<tr class="${h.alive ? '' : 'dead'}"><td class="l">${hogLabel(h.id, true)}</td>${cell(h.turns, mx.turns)}${cell(h.dealtEnemy, mx.dealtEnemy)}${cell(h.kills, mx.kills)}`
+        + `<td>${h.dealtTeam}</td><td>${h.dealtSelf}</td>${cell(h.taken, mx.taken)}<td class="l">${fate}</td><td class="l">${topWeapons(h.weapons, 5)}</td></tr>`;
+    }
+    cards.push(`<div class="card wide">${html}</table></div><p class="dim">“What it used” shows each hog's role — for example an engineer mostly places girders.</p></div>`);
+  }
+
+  // --- hog vs hog
+  {
+    const P = st.pairs.filter((p) => p.attacker !== p.victim).sort((a, b) => (b.hits - a.hits) || (b.damage - a.damage)).slice(0, 12);
+    if (P.length) {
+      let html = '<h3>Favourite targets (hog → hog)</h3><table><tr><th class="l">Attacker</th><th class="l">Victim</th><th>Turns hit</th><th>Damage</th><th>Kills</th></tr>';
+      for (const p of P) html += `<tr><td class="l">${hogLabel(p.attacker)}</td><td class="l">${hogLabel(p.victim)}</td><td>${p.hits}</td><td>${p.damage}</td><td>${p.kills || ''}</td></tr>`;
+      cards.push(`<div class="card wide">${html}</table></div>`);
+    }
+  }
+
+  el.stats.innerHTML = cards.join('');
+}
+
+el.stats.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-seek]');
+  if (a) { e.preventDefault(); seek(+a.dataset.seek); el.stage.scrollIntoView({ block: 'nearest' }); }
+});

@@ -1,0 +1,85 @@
+// node --test server/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from './index.mjs';
+
+// a minimal demo: length-prefixed records
+function demoBytes(seed = 'abc') {
+  const recs = ['TD', `eseed {${seed}}`, 'etheme Nature', 'escript Scripts/Multiplayer/The_Specialists.lua',
+    'eaddteam 0123 16712196 Reds', 'eowner alice', 'eaddhh 0 100 Hog A', 'eaddteam 0456 2146048 Blues', 'eaddhh 0 100 Hog B'];
+  return Buffer.concat(recs.map((r) => Buffer.concat([Buffer.from([Buffer.byteLength(r)]), Buffer.from(r)])));
+}
+
+async function start() {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'webgewars-test-'));
+  const sent = [];
+  const { server } = await createApp({ dataDir, notify: async (t) => { sent.push(t); }, log() {} });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return { base, sent, dataDir, close: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) };
+}
+
+const goodAnalysis = { analysis: { events: [[10, 1, 0, 0, 0, 0]], health: [[0, 50]], totalTicks: 1000 },
+  summary: { winners: [0], finished: true, turns: 1, duration: 1000 }, thumb: 'data:image/png;base64,AAAA' };
+
+test('a demo is stored once and listed', async () => {
+  const s = await start();
+  try {
+    const up = () => fetch(`${s.base}/api/demos?name=${encodeURIComponent('2026-11-08_23-30_x.59.hwd')}&date=1000`, { method: 'POST', body: demoBytes() });
+    const a = await up(); assert.equal(a.status, 201);
+    const first = await a.json(); assert.equal(first.created, true);
+    assert.deepEqual(first.demo.teams.map((t) => t.name), ['Reds', 'Blues']);
+    assert.equal(first.demo.script, 'The Specialists');
+    const b = await up(); assert.equal(b.status, 200);
+    assert.equal((await b.json()).created, false);
+    const list = await (await fetch(`${s.base}/api/demos`)).json();
+    assert.equal(list.length, 1);
+    const file = Buffer.from(await (await fetch(`${s.base}/api/demos/${first.demo.id}/file`)).arrayBuffer());
+    assert.deepEqual(file, demoBytes());
+  } finally { await s.close(); }
+});
+
+test('only the first analysis is kept', async () => {
+  const s = await start();
+  try {
+    const { demo } = await (await fetch(`${s.base}/api/demos?name=a.hwd`, { method: 'POST', body: demoBytes('one') })).json();
+    assert.equal((await fetch(`${s.base}/api/demos/${demo.id}/analysis`)).status, 404);
+    const put = (body) => fetch(`${s.base}/api/demos/${demo.id}/analysis`, { method: 'PUT', body: JSON.stringify(body) });
+    assert.equal((await put({ analysis: { events: 'x' } })).status, 400);
+    assert.equal((await put({ ...goodAnalysis, thumb: 'javascript:alert(1)' })).status, 400);
+    assert.equal((await put(goodAnalysis)).status, 200);
+    assert.equal((await put(goodAnalysis)).status, 409);
+    const got = await (await fetch(`${s.base}/api/demos/${demo.id}/analysis`)).json();
+    assert.equal(got.totalTicks, 1000);
+    const list = await (await fetch(`${s.base}/api/demos`)).json();
+    assert.equal(list[0].analyzed, true);
+    assert.deepEqual(list[0].summary.winners, [0]);
+  } finally { await s.close(); }
+});
+
+test('rejects files that are not demos, and paths outside the site', async () => {
+  const s = await start();
+  try {
+    assert.equal((await fetch(`${s.base}/api/demos?name=x.hwd`, { method: 'POST', body: 'hello world' })).status, 422);
+    assert.equal((await fetch(`${s.base}/server/index.mjs`)).status, 404);
+    assert.equal((await fetch(`${s.base}/demo/%2e%2e/server/index.mjs`)).status, 404);
+    assert.equal((await fetch(`${s.base}/demo.html`)).status, 200);
+    assert.equal((await fetch(`${s.base}/healthz`)).status, 200);
+  } finally { await s.close(); }
+});
+
+test('events become fixed messages', async () => {
+  const s = await start();
+  try {
+    const { demo } = await (await fetch(`${s.base}/api/demos?name=game.hwd&visitor=ab12cd`, { method: 'POST', body: demoBytes('ev') })).json();
+    const post = (body) => fetch(`${s.base}/api/events`, { method: 'POST', body: JSON.stringify(body) });
+    assert.equal((await post({ type: 'playing', demo: demo.id, visitor: 'ab12cd' })).status, 202);
+    assert.equal((await post({ type: 'closed', seconds: 125, demo: demo.id, visitor: 'ab12cd' })).status, 202);
+    assert.equal((await post({ type: 'say', text: 'spam' })).status, 400);
+    assert.equal((await post({ type: 'playing', demo: 'nope' })).status, 400);
+    assert.deepEqual(s.sent, ['▶️ Demo playing: game.hwd (visitor ab12cd)', '🚪 Page closed by visitor ab12cd after 2 min, last demo: game.hwd']);
+  } finally { await s.close(); }
+});
