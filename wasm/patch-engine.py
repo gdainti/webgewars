@@ -251,7 +251,7 @@ begin"""),
 patch('hwengine.pas', [
     ('function HW_LandPreview: pointer; cdecl; export;\n\nprocedure preInitEverything();',
      'function HW_LandPreview: pointer; cdecl; export;\nfunction HW_Pan(dx, dy: LongInt): LongInt; cdecl; export;\n'
-     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
+     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\nfunction HW_Camera(follow, announce: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
     ('var n: LongInt;\nbegin\n    fastScrolling:= true;\n',
      'var n: LongInt;\nbegin\n    fastScrolling:= true;\n'
      '    // no sounds for the skipped part, and cut whatever is still playing\n'
@@ -302,6 +302,25 @@ begin
     else
         cTagsMask:= cTagsMask and (not htTeamName);
     HW_TeamTags:= 0
+end;
+
+// Camera mode, as the H key in the game: follow <> 0 lets the engine move the camera to the action,
+// 0 leaves it where the viewer put it. With announce the engine shows its own caption about it.
+// Returns the mode now in effect (1 = following).
+function HW_Camera(follow, announce: LongInt): LongInt; cdecl; export;
+begin
+    if (follow <> 0) <> autoCameraOn then
+        begin
+        if announce <> 0 then
+            ParseCommand('findhh', true);
+        // the command refuses while there is no current hog: set the mode anyway
+        if (follow <> 0) <> autoCameraOn then
+            begin
+            autoCameraOn:= follow <> 0;
+            if not autoCameraOn then FollowGear:= nil
+            end
+        end;
+    HW_Camera:= ord(autoCameraOn)
 end;
 
 function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;

@@ -462,7 +462,7 @@ async function createWasm() {
     wasmExports = instance.exports;
     wasmMemory = wasmExports["Xe"];
     updateMemoryViews();
-    wasmTable = wasmExports["lf"];
+    wasmTable = wasmExports["mf"];
     addOnInit(wasmExports["Ye"]);
     removeRunDependency("wasm-instantiate");
     return wasmExports;
@@ -514,7 +514,7 @@ var tempI64;
 // end include: runtime_debug.js
 // === Body ===
 var ASM_CONSTS = {
-  1090958: $0 => {
+  1091214: $0 => {
     var str = UTF8ToString($0) + "\n\n" + "Abort/Retry/Ignore/AlwaysIgnore? [ariA] :";
     var reply = window.prompt(str, "i");
     if (reply === null) {
@@ -522,7 +522,7 @@ var ASM_CONSTS = {
     }
     return allocate(intArrayFromString(reply), "i8", ALLOC_NORMAL);
   },
-  1091183: () => {
+  1091439: () => {
     if (typeof (AudioContext) !== "undefined") {
       return true;
     } else if (typeof (webkitAudioContext) !== "undefined") {
@@ -530,7 +530,7 @@ var ASM_CONSTS = {
     }
     return false;
   },
-  1091330: () => {
+  1091586: () => {
     if ((typeof (navigator.mediaDevices) !== "undefined") && (typeof (navigator.mediaDevices.getUserMedia) !== "undefined")) {
       return true;
     } else if (typeof (navigator.webkitGetUserMedia) !== "undefined") {
@@ -538,7 +538,7 @@ var ASM_CONSTS = {
     }
     return false;
   },
-  1091564: $0 => {
+  1091820: $0 => {
     if (typeof (Module["SDL2"]) === "undefined") {
       Module["SDL2"] = {};
     }
@@ -562,11 +562,11 @@ var ASM_CONSTS = {
     }
     return SDL2.audioContext === undefined ? -1 : 0;
   },
-  1092116: () => {
+  1092372: () => {
     var SDL2 = Module["SDL2"];
     return SDL2.audioContext.sampleRate;
   },
-  1092184: ($0, $1, $2, $3) => {
+  1092440: ($0, $1, $2, $3) => {
     var SDL2 = Module["SDL2"];
     var have_microphone = function(stream) {
       if (SDL2.capture.silenceTimer !== undefined) {
@@ -608,7 +608,7 @@ var ASM_CONSTS = {
       }, have_microphone, no_microphone);
     }
   },
-  1093877: ($0, $1, $2, $3) => {
+  1094133: ($0, $1, $2, $3) => {
     var SDL2 = Module["SDL2"];
     SDL2.audio.scriptProcessorNode = SDL2.audioContext["createScriptProcessor"]($1, 0, $0);
     SDL2.audio.scriptProcessorNode["onaudioprocess"] = function(e) {
@@ -640,7 +640,7 @@ var ASM_CONSTS = {
       SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1e3);
     }
   },
-  1095052: ($0, $1) => {
+  1095308: ($0, $1) => {
     var SDL2 = Module["SDL2"];
     var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels;
     for (var c = 0; c < numChannels; ++c) {
@@ -659,7 +659,7 @@ var ASM_CONSTS = {
       }
     }
   },
-  1095657: ($0, $1) => {
+  1095913: ($0, $1) => {
     var SDL2 = Module["SDL2"];
     var buf = $0 >>> 2;
     var numChannels = SDL2.audio.currentOutputBuffer["numberOfChannels"];
@@ -673,7 +673,7 @@ var ASM_CONSTS = {
       }
     }
   },
-  1096146: $0 => {
+  1096402: $0 => {
     var SDL2 = Module["SDL2"];
     if ($0) {
       if (SDL2.capture.silenceTimer !== undefined) {
@@ -707,7 +707,7 @@ var ASM_CONSTS = {
       SDL2.audioContext = undefined;
     }
   },
-  1097152: ($0, $1, $2) => {
+  1097408: ($0, $1, $2) => {
     var w = $0;
     var h = $1;
     var pixels = $2;
@@ -778,7 +778,7 @@ var ASM_CONSTS = {
     }
     SDL2.ctx.putImageData(SDL2.image, 0, 0);
   },
-  1098620: ($0, $1, $2, $3, $4) => {
+  1098876: ($0, $1, $2, $3, $4) => {
     var w = $0;
     var h = $1;
     var hot_x = $2;
@@ -815,18 +815,18 @@ var ASM_CONSTS = {
     stringToUTF8(url, urlBuf, url.length + 1);
     return urlBuf;
   },
-  1099608: $0 => {
+  1099864: $0 => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = UTF8ToString($0);
     }
   },
-  1099691: () => {
+  1099947: () => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = "none";
     }
   },
-  1099760: () => window.innerWidth,
-  1099790: () => window.innerHeight
+  1100016: () => window.innerWidth,
+  1100046: () => window.innerHeight
 };
 
 function hw_event(kind, a, b, c, d) {
@@ -11091,45 +11091,47 @@ var _hwengine_HW_Restored = Module["_hwengine_HW_Restored"] = () => (_hwengine_H
 
 var _hwengine_HW_TeamTags = Module["_hwengine_HW_TeamTags"] = a0 => (_hwengine_HW_TeamTags = Module["_hwengine_HW_TeamTags"] = wasmExports["hf"])(a0);
 
-var _main = Module["_main"] = (a0, a1) => (_main = Module["_main"] = wasmExports["jf"])(a0, a1);
+var _hwengine_HW_Camera = Module["_hwengine_HW_Camera"] = (a0, a1) => (_hwengine_HW_Camera = Module["_hwengine_HW_Camera"] = wasmExports["jf"])(a0, a1);
 
-var _hw_headless = Module["_hw_headless"] = () => (_hw_headless = Module["_hw_headless"] = wasmExports["kf"])();
+var _main = Module["_main"] = (a0, a1) => (_main = Module["_main"] = wasmExports["kf"])(a0, a1);
 
-var _free = Module["_free"] = a0 => (_free = Module["_free"] = wasmExports["mf"])(a0);
+var _hw_headless = Module["_hw_headless"] = () => (_hw_headless = Module["_hw_headless"] = wasmExports["lf"])();
 
-var _malloc = Module["_malloc"] = a0 => (_malloc = Module["_malloc"] = wasmExports["nf"])(a0);
+var _free = Module["_free"] = a0 => (_free = Module["_free"] = wasmExports["nf"])(a0);
 
-var _fileno = a0 => (_fileno = wasmExports["of"])(a0);
+var _malloc = Module["_malloc"] = a0 => (_malloc = Module["_malloc"] = wasmExports["of"])(a0);
 
-var _htons = a0 => (_htons = wasmExports["pf"])(a0);
+var _fileno = a0 => (_fileno = wasmExports["pf"])(a0);
 
-var _emscripten_builtin_memalign = (a0, a1) => (_emscripten_builtin_memalign = wasmExports["qf"])(a0, a1);
+var _htons = a0 => (_htons = wasmExports["qf"])(a0);
 
-var _ntohs = a0 => (_ntohs = wasmExports["rf"])(a0);
+var _emscripten_builtin_memalign = (a0, a1) => (_emscripten_builtin_memalign = wasmExports["rf"])(a0, a1);
 
-var _sbrk = Module["_sbrk"] = a0 => (_sbrk = Module["_sbrk"] = wasmExports["sf"])(a0);
+var _ntohs = a0 => (_ntohs = wasmExports["sf"])(a0);
 
-var _setThrew = (a0, a1) => (_setThrew = wasmExports["tf"])(a0, a1);
+var _sbrk = Module["_sbrk"] = a0 => (_sbrk = Module["_sbrk"] = wasmExports["tf"])(a0);
 
-var __emscripten_tempret_set = a0 => (__emscripten_tempret_set = wasmExports["uf"])(a0);
+var _setThrew = (a0, a1) => (_setThrew = wasmExports["uf"])(a0, a1);
 
-var __emscripten_stack_restore = a0 => (__emscripten_stack_restore = wasmExports["vf"])(a0);
+var __emscripten_tempret_set = a0 => (__emscripten_tempret_set = wasmExports["vf"])(a0);
 
-var __emscripten_stack_alloc = a0 => (__emscripten_stack_alloc = wasmExports["wf"])(a0);
+var __emscripten_stack_restore = a0 => (__emscripten_stack_restore = wasmExports["wf"])(a0);
 
-var _emscripten_stack_get_current = () => (_emscripten_stack_get_current = wasmExports["xf"])();
+var __emscripten_stack_alloc = a0 => (__emscripten_stack_alloc = wasmExports["xf"])(a0);
 
-var dynCall_iij = Module["dynCall_iij"] = (a0, a1, a2, a3) => (dynCall_iij = Module["dynCall_iij"] = wasmExports["yf"])(a0, a1, a2, a3);
+var _emscripten_stack_get_current = () => (_emscripten_stack_get_current = wasmExports["yf"])();
 
-var dynCall_ij = Module["dynCall_ij"] = (a0, a1, a2) => (dynCall_ij = Module["dynCall_ij"] = wasmExports["zf"])(a0, a1, a2);
+var dynCall_iij = Module["dynCall_iij"] = (a0, a1, a2, a3) => (dynCall_iij = Module["dynCall_iij"] = wasmExports["zf"])(a0, a1, a2, a3);
 
-var dynCall_jiij = Module["dynCall_jiij"] = (a0, a1, a2, a3, a4) => (dynCall_jiij = Module["dynCall_jiij"] = wasmExports["Af"])(a0, a1, a2, a3, a4);
+var dynCall_ij = Module["dynCall_ij"] = (a0, a1, a2) => (dynCall_ij = Module["dynCall_ij"] = wasmExports["Af"])(a0, a1, a2);
 
-var dynCall_ji = Module["dynCall_ji"] = (a0, a1) => (dynCall_ji = Module["dynCall_ji"] = wasmExports["Bf"])(a0, a1);
+var dynCall_jiij = Module["dynCall_jiij"] = (a0, a1, a2, a3, a4) => (dynCall_jiij = Module["dynCall_jiij"] = wasmExports["Bf"])(a0, a1, a2, a3, a4);
 
-var dynCall_jiji = Module["dynCall_jiji"] = (a0, a1, a2, a3, a4) => (dynCall_jiji = Module["dynCall_jiji"] = wasmExports["Cf"])(a0, a1, a2, a3, a4);
+var dynCall_ji = Module["dynCall_ji"] = (a0, a1) => (dynCall_ji = Module["dynCall_ji"] = wasmExports["Cf"])(a0, a1);
 
-var dynCall_iiji = Module["dynCall_iiji"] = (a0, a1, a2, a3, a4) => (dynCall_iiji = Module["dynCall_iiji"] = wasmExports["Df"])(a0, a1, a2, a3, a4);
+var dynCall_jiji = Module["dynCall_jiji"] = (a0, a1, a2, a3, a4) => (dynCall_jiji = Module["dynCall_jiji"] = wasmExports["Df"])(a0, a1, a2, a3, a4);
+
+var dynCall_iiji = Module["dynCall_iiji"] = (a0, a1, a2, a3, a4) => (dynCall_iiji = Module["dynCall_iiji"] = wasmExports["Ef"])(a0, a1, a2, a3, a4);
 
 function invoke_vii(index, a1, a2) {
   var sp = stackSave();

@@ -15,7 +15,7 @@ const $ = (id) => document.getElementById(id);
 const el = {
   file: $('file'), stage: $('stage'), drop: $('drop'), overlay: $('overlay'), status: $('status'),
   play: $('play'), restart: $('restart'), back: $('back'), fwd: $('fwd'), prev: $('prevturn'), next: $('nextturn'),
-  speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), seek: $('seek'), marks: $('marks'), time: $('time'),
+  speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), camera: $('camera'), seek: $('seek'), marks: $('marks'), time: $('time'),
   turns: $('turns'), turncount: $('turncount'), stats: $('stats'), gameinfo: $('gameinfo'),
   games: $('games'), gamecount: $('gamecount'), tabGames: $('tab-games'), tabTurns: $('tab-turns'),
 };
@@ -25,6 +25,7 @@ const S = {
   volume: +(localStorage.getItem('hw-volume') ?? 60),
   music: localStorage.getItem('hw-music') !== '0',
   teamTags: localStorage.getItem('hw-teamtags') !== '0',
+  follow: true,        // camera mode: the engine follows the action, or the camera stays where the viewer put it
   games: [],           // library records: the server's facts, plus bytes and analysis once loaded
   game: null,          // the open library record
   kf: null,            // keyframes of the running engine instance (keyframes.js)
@@ -241,7 +242,7 @@ function updateUI() {
 }
 
 function setControls(enabled) {
-  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next]) b.disabled = !enabled;
+  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera]) b.disabled = !enabled;
 }
 setControls(false);
 
@@ -254,8 +255,16 @@ el.next.onclick = () => stepTurn(1);
 el.speed.onchange = () => { S.speed = +el.speed.value; };
 // display settings that live in the engine's memory: set again after a start and after a keyframe restore
 function applyView(M) {
-  try { M._hwengine_HW_TeamTags(S.teamTags ? 1 : 0); } catch (e) { /* engine gone */ }
+  try { M._hwengine_HW_TeamTags(S.teamTags ? 1 : 0); M._hwengine_HW_Camera(S.follow ? 1 : 0, 0); } catch (e) { /* engine gone */ }
 }
+// H, as in the game: the engine's automatic camera on or off
+function toggleCamera() {
+  S.follow = !S.follow;
+  try { if (S.M) S.follow = !!S.M._hwengine_HW_Camera(S.follow ? 1 : 0, 1); } catch (e) { /* engine gone */ }
+  el.camera.textContent = S.follow ? 'cam: follow' : 'cam: free';
+  el.camera.classList.toggle('on', !S.follow);
+}
+el.camera.onclick = toggleCamera;
 el.teamtags.checked = S.teamTags;
 el.teamtags.onchange = () => {
   S.teamTags = el.teamtags.checked; localStorage.setItem('hw-teamtags', S.teamTags ? '1' : '0');
@@ -327,8 +336,11 @@ function stepTurn(dir) {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (!S.demo || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!S.demo || e.target.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  // a slider or checkbox that was just used keeps the focus: give the keys back to the player
+  if (e.target.tagName === 'INPUT') { if (e.target.type !== 'range' && e.target.type !== 'checkbox') return; e.target.blur(); }
   switch (e.key) {
+    case 'h': case 'H': toggleCamera(); break;
     case ' ': el.play.click(); break;
     case 'ArrowLeft': el.back.click(); break;
     case 'ArrowRight': el.fwd.click(); break;

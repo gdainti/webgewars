@@ -62,6 +62,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 #overlay[hidden] { display: none; }
 
 #transport { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+#camera { white-space: nowrap; font-size: 12px; } #camera.on { border-color: var(--accent); color: var(--accent); }
 .vol { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); white-space: nowrap; }
 .vol input[type=range] { width: 70px; accent-color: var(--accent); }
 #stage { cursor: grab; touch-action: none; } #stage.dragging { cursor: grabbing; }
