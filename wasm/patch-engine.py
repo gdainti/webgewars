@@ -165,6 +165,19 @@ patch('uStats.pas', [
 patch('uTeams.pas', [
     ('    w:= hwFloat2Float(cWindSpeed);\n', '    w:= hwFloat2Float(cWindSpeed);\n    WebEvent(6, round(w * 100000000), 0);\n'),
 ])
+# a demo is watched, not played: no "Really quit?" question and no rules panel
+# (the panel a script shows on its own, e.g. a mission's goals, still appears)
+patch('uWorld.pas', [
+    ('// if the string has been set, show it for (default timeframe) seconds\nif length(g) > 0 then',
+     '// if the string has been set, show it for (default timeframe) seconds\n{$IFNDEF WEBGL}\nif length(g) > 0 then'),
+    ('        ShowMission(trgoal[gidCaption], trgoal[gidSubCaption], g, 1, 0);\n',
+     '        ShowMission(trgoal[gidCaption], trgoal[gidSubCaption], g, 1, 0);\n{$ENDIF}\n'),
+])
+# the quit question is raised by one command, whatever sent it (a key, a click, a lost focus): it does nothing here
+patch('uCommandHandlers.pas', [
+    ('procedure chQuit(var s: shortstring);\nbegin\n    s:= s; // avoid compiler hint\n',
+     'procedure chQuit(var s: shortstring);\nbegin\n    s:= s; // avoid compiler hint\n{$IFDEF WEBGL}\n    exit;\n{$ENDIF}\n'),
+])
 # event 10: this turn only places a hog (gfPlaceHog) or a king; the game proper starts once all are placed
 patch('uTeams.pas', [
     ('        ResetWeapons\n        end;\n\n    end;\n', '        ResetWeapons\n        end;\n\n    end;\nif PlacingHogs or PlacingKings then WebEvent(10, 1, 0);\n'),
