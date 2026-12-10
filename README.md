@@ -215,3 +215,5 @@ in production, the server posts: the container starting, a demo added (several a
 message), a demo playing (once per demo per page visit), and the page closed with how long it was
 open. The browser sends facts to `POST /api/events`; `server/events.mjs` writes every message.
 Visitors show as a random 6-character id kept in their browser.
+A browser with `admin` set to `true` in its local storage (in the console: `localStorage.admin = 'true'`) sends no
+events and its uploads produce no message; meant for the owner's own browsers.
