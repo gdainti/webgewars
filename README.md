@@ -97,9 +97,14 @@ toggling music starts a new one.
   and everyone else downloads it. The server checks its shape, not its truth.
 - Per game: the turn list (hedgehog, wind, weapons, who got hurt), a Highlights card (first blood,
   biggest turn, lead changes, hit rates…), damage and kill tables per team and per hedgehog.
-- A death, drowning included, is credited to whoever last damaged the victim, or else to the
-  hedgehog whose turn it is. Drownings are not told apart from other kills, and the health lost to
-  water is not counted as damage.
+- Kills: a death is credited to whoever last damaged the victim, or else to the hedgehog whose
+  turn it is. A drowning is always the kill of the hedgehog on turn (a team's own hog drowning on
+  its own turn is an own kill), also when the rising water of Sudden Death takes it. Drownings are
+  shown as such: “drowned (70 hp)” in the turn list, a Drowned column, and “Health destroyed” —
+  damage dealt plus the health of the enemies drowned, which no damage figure holds.
+- Analyses carry a version (`ANALYSIS_VERSION` in `demo/analysis.js`). When the engine starts
+  reporting more, older analyses are made again in the background by visitors' browsers and the
+  server replaces the stored one; until then the older one is shown.
 
 ### Screenshots, video and links
 

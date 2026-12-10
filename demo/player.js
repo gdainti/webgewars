@@ -5,7 +5,7 @@
 //   HW_Advance(ms)  advance without drawing (used for seeking)
 // The engine cannot run backwards. Seeking back starts a fresh engine instance and fast-forwards it.
 import { parseDemo, hogById, playerLabels } from './hwd.js';
-import { buildTurns, computeStats, gameFacts } from './analysis.js';
+import { buildTurns, computeStats, gameFacts, ANALYSIS_VERSION } from './analysis.js';
 import { ammoName } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
@@ -774,7 +774,7 @@ async function openGame(game) {
     if (game.analysis) applyAnalysis(game);
     else if (game.analyzed) {
       el.turns.innerHTML = '<p class="dim pad">Loading the analysis…</p>';
-      api(`demos/${game.id}/analysis`).then((a) => { game.analysis = a; if (S.game === game) applyAnalysis(game); })
+      api(`demos/${game.id}/analysis?v=${game.analysisVersion || 1}`).then((a) => { game.analysis = a; if (S.game === game) applyAnalysis(game); })
         .catch((e) => { if (S.game === game) el.turns.innerHTML = `<p class="pad">${esc(e.message)}</p>`; });
     } else {
       el.turns.innerHTML = game.error ? analysisError(game) : '<p class="dim pad">Analyzing the game…</p>';
@@ -1046,7 +1046,10 @@ function watch(ms) {
 function pump() {
   if (Q.current) return;
   const pending = (g) => !g.analyzed && !g.error;
-  const game = (S.game && pending(S.game)) ? S.game : [...S.games].sort((a, b) => b.date - a.date).find(pending);
+  // an analysis made by an older engine build is made again, in the background, and replaced
+  const outdated = (g) => g.analyzed && (g.analysisVersion || 1) < ANALYSIS_VERSION && !g.redoFailed;
+  const byDate = [...S.games].sort((a, b) => b.date - a.date);
+  const game = (S.game && pending(S.game)) ? S.game : byDate.find(pending) || ((S.game && outdated(S.game)) ? S.game : byDate.find(outdated));
   if (!game) return;
   if (!Q.worker || Q.jobs >= 6) {
     Q.worker?.terminate();
@@ -1086,7 +1089,13 @@ async function finishJob(m) {
   clearTimeout(Q.watchdog);
   if (game) {
     let payload;
-    if (m.error) {
+    if (m.error && game.analyzed) {
+      // making an older analysis again failed: the older one stays
+      game.redoFailed = true;
+      Q.worker?.terminate(); Q.worker = null;
+      renderGames(); pump();
+      return;
+    } else if (m.error) {
       game.error = { message: m.error, log: m.log || [] };
       payload = { error: m.error };
       Q.worker?.terminate(); Q.worker = null;   // the engine instance is in an unknown state
@@ -1100,8 +1109,8 @@ async function finishJob(m) {
       game.summary = { winners: st.winners.length === 1 ? [st.winners[0].index] : [], finished: st.winners.length <= 1,
         turns: st.turns, duration: totalTicks };
       game.thumb = makeThumb(m.analysis.preview);
-      game.analyzed = true;
-      payload = { analysis: game.analysis, summary: game.summary, thumb: game.thumb };
+      game.analyzed = true; game.analysisVersion = ANALYSIS_VERSION;
+      payload = { analysis: game.analysis, summary: game.summary, thumb: game.thumb, version: ANALYSIS_VERSION };
     }
     // share the result, so nobody else's browser has to work this demo out again
     try {
@@ -1208,7 +1217,7 @@ function renderTurns() {
       const bits = [];
       if (v.damage) bits.push(`<span class="dmg">−${v.damage}</span>`);
       if (v.poisoned) bits.push('<span class="dmg">poisoned</span>');
-      if (v.killed) bits.push('<span class="dead">died</span>');
+      if (v.killed) bits.push(`<span class="dead">${v.drowned ? `drowned (${v.lost} hp)` : 'died'}</span>`);
       html += `<div class="hit">${dot(vh.team.color)}<span>${esc(vh.hog.name)}${own ? (v.hog === t.hog ? ' <span class="dim">(self)</span>' : ' <span class="dim">(own team)</span>') : ''}</span>${bits.join(' ')}</div>`;
     }
     html += '</div>';
@@ -1369,10 +1378,10 @@ function renderStats() {
   {
     const T = st.teams;
     const mx = { dealtEnemy: best(T, 'dealtEnemy'), kills: best(T, 'kills') };
-    let html = '<h3>Players</h3><div class="scroll"><table><tr><th class="l">Team</th><th>Turns</th><th>Skips</th><th>Dmg dealt</th><th>Per turn</th><th>To own</th><th>Dmg taken</th><th>Kills</th><th>Own kills</th><th>Hogs lost</th><th>Best turn</th><th class="l">Most used</th></tr>';
+    let html = '<h3>Players</h3><div class="scroll"><table><tr><th class="l">Team</th><th>Turns</th><th>Skips</th><th>Dmg dealt</th><th>Per turn</th><th>To own</th><th>Dmg taken</th><th>Kills</th><th title="Enemy hogs put in the water, counted in Kills too">Drowned</th><th title="Damage dealt plus the health of the enemies drowned">Health destroyed</th><th>Own kills</th><th>Hogs lost</th><th>Best turn</th><th class="l">Most used</th></tr>';
     for (const t of T) {
       html += `<tr><td class="l">${teamLabel(t)}</td><td>${t.turns}</td><td>${t.skips}</td>${cell(t.dealtEnemy, mx.dealtEnemy)}`
-        + `<td>${t.turns ? (t.dealtEnemy / t.turns).toFixed(1) : '–'}</td><td>${t.dealtTeam}</td><td>${t.taken}</td>${cell(t.kills, mx.kills)}<td>${t.teamKills}</td><td>${t.lost}</td>`
+        + `<td>${t.turns ? (t.dealtEnemy / t.turns).toFixed(1) : '–'}</td><td>${t.dealtTeam}</td><td>${t.taken}</td>${cell(t.kills, mx.kills)}<td>${t.waterKills || 0}</td><td>${t.dealtEnemy + (t.drowned || 0)}</td><td>${t.teamKills}</td><td>${t.lost}</td>`
         + `<td>${t.bestTurn ? `<a href="#" data-seek="${t.bestTurn.tick}" style="color:inherit">${t.bestTurn.damage} dmg, #${t.bestTurn.n}</a>` : '–'}</td>`
         + `<td class="l">${topWeapons(t.weapons)}</td></tr>`;
     }
@@ -1383,14 +1392,14 @@ function renderStats() {
   {
     const Hs = [...st.hogs].sort((a, b) => (b.dealtEnemy - a.dealtEnemy) || (b.turns - a.turns));
     const mx = { turns: best(Hs, 'turns'), dealtEnemy: best(Hs, 'dealtEnemy'), kills: best(Hs, 'kills'), taken: best(Hs, 'taken') };
-    let html = '<h3>Hedgehogs</h3><div class="scroll"><table><tr><th class="l">Hog</th><th>Turns</th><th>Dmg dealt</th><th>Kills</th><th>To own</th><th>To self</th><th>Dmg taken</th><th class="l">Fate</th><th class="l">What it used</th></tr>';
+    let html = '<h3>Hedgehogs</h3><div class="scroll"><table><tr><th class="l">Hog</th><th>Turns</th><th>Dmg dealt</th><th>Kills</th><th title="Enemy hogs put in the water, counted in Kills too">Drowned</th><th>To own</th><th>To self</th><th>Dmg taken</th><th class="l">Fate</th><th class="l">What it used</th></tr>';
     for (const h of Hs) {
       let fate = h.alive ? `alive, ${h.health} hp` : 'gone';
       if (h.death) {
         const k = hogById(S.info, h.death.killer);
-        fate = `died turn #${h.death.turn}` + (k && h.death.killer !== h.id ? ` — ${esc(k.hog.name)}` : h.death.killer === h.id ? ' — own doing' : '');
+        fate = `${h.death.drowned ? `drowned with ${h.death.lost} hp,` : 'died'} turn #${h.death.turn}` + (k && h.death.killer !== h.id ? ` — ${esc(k.hog.name)}` : h.death.killer === h.id ? ' — own doing' : '');
       }
-      html += `<tr class="${h.alive ? '' : 'dead'}"><td class="l">${hogLabel(h.id, true)}</td>${cell(h.turns, mx.turns)}${cell(h.dealtEnemy, mx.dealtEnemy)}${cell(h.kills, mx.kills)}`
+      html += `<tr class="${h.alive ? '' : 'dead'}"><td class="l">${hogLabel(h.id, true)}</td>${cell(h.turns, mx.turns)}${cell(h.dealtEnemy, mx.dealtEnemy)}${cell(h.kills, mx.kills)}<td>${h.waterKills || ''}</td>`
         + `<td>${h.dealtTeam}</td><td>${h.dealtSelf}</td>${cell(h.taken, mx.taken)}<td class="l">${fate}</td><td class="l">${topWeapons(h.weapons, 5)}</td></tr>`;
     }
     cards.push(`<div class="card wide">${html}</table></div></div>`);

@@ -6,6 +6,10 @@ export const EV = { turn: 1, ammo: 2, damage: 3, skip: 4, poison: 5, wind: 6, su
 const AM_SKIP = 7;
 const GF_PLACE_HOG = 0x8000;
 const teamOf = (hogId) => hogId >> 4;
+// in a death event's last number: the hog drowned (analyses of version 2 on; see ANALYSIS_VERSION)
+const DROWNED = 2;
+// 2: deaths say whether the hog drowned and how much health the water took
+export const ANALYSIS_VERSION = 2;
 
 // Turns in which a hog is only put on the map ("Place hedgehogs", or kings in King Mode) are marked
 // `placement` and are not counted: turn.n numbers the turns of the game proper, starting at 1.
@@ -44,9 +48,11 @@ export function buildTurns(events, info) {
       case EV.placing: cur.placement = true; break;
       case EV.damage: {
         const v = victim(cur, a);
-        v.damage += c;
-        if (d) { v.killed = true; v.killer = b; }
-        else if (b >= 0) v.attacker = b;
+        if (d) {
+          v.killed = true; v.killer = b;
+          // drowned: the kill belongs to whoever's turn it is, and c is the health the water took
+          if (d & DROWNED) { v.drowned = true; v.lost = c; v.killer = cur.hogs[cur.hogs.length - 1]; }
+        } else { v.damage += c; if (b >= 0) v.attacker = b; }
         break;
       }
       case EV.poison: victim(cur, a).poisoned = true; break;
@@ -83,11 +89,11 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
     const id = t * 16 + i;
     const hp = finalHealth.has(id) ? finalHealth.get(id) : -1;
     hogs.set(id, { id, team: t, name: h.name, turns: 0, dealtEnemy: 0, dealtTeam: 0, dealtSelf: 0, taken: 0,
-                   kills: 0, teamKills: 0, death: null, deaths: [], revived: 0, health: hp, alive: hp >= 0, weapons: new Map() });
+                   kills: 0, teamKills: 0, waterKills: 0, drowned: 0, death: null, deaths: [], revived: 0, health: hp, alive: hp >= 0, weapons: new Map() });
   }));
   const teams = info.teams.map((team, t) => ({
     index: t, name: team.name, label: team.label || team.name, owner: team.owner, color: team.color,
-    turns: 0, skips: 0, hitTurns: 0, thinkTicks: 0, dealtEnemy: 0, dealtTeam: 0, taken: 0, kills: 0, teamKills: 0, lost: 0,
+    turns: 0, skips: 0, hitTurns: 0, thinkTicks: 0, dealtEnemy: 0, dealtTeam: 0, taken: 0, kills: 0, teamKills: 0, lost: 0, waterKills: 0, drowned: 0,
     weapons: new Map(), bestTurn: null, eliminated: null, alive: 0, health: 0,
   }));
   // damage[attackerTeam][victimTeam], kills likewise; index nTeams = nobody (environment)
@@ -119,10 +125,13 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
     const vic = hogs.get(a);
     if (!vic) continue;
     if (!d) revive(vic);
-    const att = hogs.get(b) || null;
-    const row = att ? att.team : nTeams;
     const turnNow = turnOf(tick);
     const tn = turnNow ? turnNow.n : 0;
+    // The engine credits a death to whoever damaged the hog last, however long ago. A drowning
+    // belongs to the hog whose turn it is: that is who put the victim in the water.
+    const drowned = Boolean(d & DROWNED);
+    const att = (drowned && turnNow && hogs.get(turnNow.hogs[turnNow.hogs.length - 1])) || hogs.get(b) || null;
+    const row = att ? att.team : nTeams;
     if (att && c > 0 && !d) {
       const ak = tn + ':' + att.team + ':' + vic.team;
       if (!attackSeen.has(ak)) { attackSeen.add(ak); attacks[att.team][vic.team]++; }
@@ -142,8 +151,10 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
         if (att.team === vic.team) teams[att.team].dealtTeam += c; else teams[att.team].dealtEnemy += c;
       }
     } else if (!vic.death) {
-      vic.death = { tick, turn: tn, killer: att ? att.id : -1 };
-      deaths.push({ tick, turn: vic.death.turn, hog: vic.id, killer: vic.death.killer });
+      vic.death = { tick, turn: tn, killer: att ? att.id : -1, drowned, lost: drowned ? c : 0 };
+      deaths.push({ tick, turn: vic.death.turn, hog: vic.id, killer: vic.death.killer, drowned, lost: vic.death.lost });
+      // waterKills: enemies drowned; drowned: the health they still had, which no damage figure holds
+      if (drowned && att && att.team !== vic.team) { att.waterKills++; att.drowned += c; teams[att.team].waterKills++; teams[att.team].drowned += c; }
       kills[row][vic.team]++;
       teams[vic.team].lost++;
       if (att) {

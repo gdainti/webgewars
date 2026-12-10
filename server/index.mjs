@@ -260,14 +260,16 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     if (parts[3] === 'analysis' && req.method === 'PUT') {
       if (!limits.analysis(ip)) return json(res, 429, { error: 'too many requests' });
       const body = await readBody(req, MAX_ANALYSIS_BYTES);
-      if (meta.analyzed) return json(res, 409, { error: 'already analyzed', demo: await publicMeta(meta) });
       let data;
       try { data = JSON.parse(body.toString('utf8')); } catch { return json(res, 400, { error: 'not JSON' }); }
+      // a stored analysis is replaced only by one of a newer version (a newer engine build reports more)
+      const version = Number.isInteger(data && data.version) && data.version > 0 && data.version < 1000 ? data.version : 1;
+      if (meta.analyzed && (version <= (meta.analysisVersion || 1) || !(data && data.analysis))) return json(res, 409, { error: 'already analyzed', demo: await publicMeta(meta) });
       const checked = checkAnalysis(data, meta);
       if (typeof checked === 'string') return json(res, 400, { error: checked });
       if (checked.analysis) {
         await writeAtomic(file(meta.id, 'analysis.json'), JSON.stringify(checked.analysis));
-        meta.analyzed = true; meta.summary = checked.summary; meta.thumb = checked.thumb; meta.error = null;
+        meta.analyzed = true; meta.analysisVersion = version; digests.delete(meta.id); meta.summary = checked.summary; meta.thumb = checked.thumb; meta.error = null;
       } else {
         meta.error = checked.error;   // remembered, so not every visitor's browser retries a demo that cannot be replayed
       }

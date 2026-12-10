@@ -120,6 +120,8 @@ function performanceCards(perf, title, note) {
     col('Dmg / turn', 'Damage dealt to enemies per turn played', (p) => p.damagePerTurn, one),
     col('Taken / game', 'Damage taken per game', (p) => p.takenPerGame, whole, true),
     col('Kills / game', '', (p) => p.killsPerGame, one),
+    col('Drowned / game', 'Enemy hogs put in the water per game (counted in kills too)', (p) => p.waterKillsPerGame || 0, one),
+    col('Destroyed / game', 'Damage dealt plus the health of the enemies drowned, per game', (p) => p.destroyedPerGame || p.damagePerGame, whole),
     col('Lost / game', 'Own hogs lost per game (a revived hog that dies again counts again)', (p) => p.lostPerGame, one, true),
     col('Kills per loss', '', (p) => p.killsPerLoss, (x) => x.toFixed(2)),
     col('Hit rate', 'Share of turns that hurt an enemy', (p) => p.hitRate, pct),
@@ -255,7 +257,7 @@ export function renderPlayer(v, name) {
     cards.push(card(`How ${esc(p.player)} plays`, `<p class="dim">From ${plural(me.games, 'game')} with a demo here; ${me.wins} won.</p>`
       + tbl('<th class="l"></th><th>Value</th><th>The others</th><th>Place</th>', [
         line('Damage per game', 'damagePerGame', whole), line('Damage per turn', 'damagePerTurn', one), line('Damage taken per game', 'takenPerGame', whole, true),
-        line('Kills per game', 'killsPerGame', one), line('Hogs lost per game', 'lostPerGame', one, true), line('Kills per loss', 'killsPerLoss', (x) => num(x, 2)),
+        line('Kills per game', 'killsPerGame', one), line('Drowned per game', 'waterKillsPerGame', one), line('Health destroyed per game', 'destroyedPerGame', whole), line('Hogs lost per game', 'lostPerGame', one, true), line('Kills per loss', 'killsPerLoss', (x) => num(x, 2)),
         line('Hit rate', 'hitRate', pct), line('Share of a game in front', 'leadShare', pct), line('Games with the most damage', 'topDamageGames', whole),
         line('First bloods', 'firstBloods', whole), line('Damage to own team per game', 'ownDamagePerGame', whole, true), line('Own hogs killed', 'ownKills', whole, true),
         line('Turns skipped', 'skips', whole), line('Seconds per turn', 'secondsPerTurn', whole, true)])));

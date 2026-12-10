@@ -57,6 +57,13 @@ test('only the first analysis is kept', async () => {
     const list = await (await fetch(`${s.base}/api/demos`)).json();
     assert.equal(list[0].analyzed, true);
     assert.deepEqual(list[0].summary.winners, [0]);
+    // an analysis of a newer version replaces it; an error or the same version does not
+    assert.equal((await put({ error: 'the engine stopped', version: 2 })).status, 409);
+    const newer = { ...goodAnalysis, analysis: { ...goodAnalysis.analysis, totalTicks: 2000 }, version: 2 };
+    assert.equal((await put(newer)).status, 200);
+    assert.equal((await put(newer)).status, 409);
+    assert.equal((await (await fetch(`${s.base}/api/demos/${demo.id}/analysis?v=2`)).json()).totalTicks, 2000);
+    assert.equal((await (await fetch(`${s.base}/api/demos`)).json())[0].analysisVersion, 2);
   } finally { await s.close(); }
 });
 

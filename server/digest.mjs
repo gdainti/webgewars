@@ -19,6 +19,8 @@ export function digest(bytes, analysis) {
       teams: st.teams.map((t) => ({
         owner: t.owner, turns: t.turns, skips: t.skips, hitTurns: t.hitTurns, thinkTicks: t.thinkTicks,
         dealt: t.dealtEnemy, toOwn: t.dealtTeam, taken: t.taken, kills: t.kills, ownKills: t.teamKills, lost: t.lost,
+        // enemies put in the water (counted in kills too) and the health they still had
+        waterKills: t.waterKills || 0, drowned: t.drowned || 0,
         hogs: info.teams[t.index].hogs.length, leadShare: f.lead.share[t.index] || 0,
         best: t.bestTurn && { damage: t.bestTurn.damage, n: t.bestTurn.n, tick: t.bestTurn.tick, hogName: hogName(t.bestTurn.hog) },
         weapons: [...t.weapons].sort((a, b) => b[1] - a[1]).slice(0, 8),
@@ -44,7 +46,7 @@ export function digest(bytes, analysis) {
 export function performance(games, players) {
   const key = new Map(players.map((p) => [normName(p), p]));
   const rows = new Map(players.map((p) => [p, { player: p, games: 0, wins: 0, turns: 0, skips: 0, hitTurns: 0, thinkTicks: 0, dealt: 0, toOwn: 0, taken: 0,
-    kills: 0, ownKills: 0, lost: 0, hogs: 0, leadShare: 0, topDamage: 0, firstBloods: 0, best: null, weapons: new Map(), roles: new Map(), versus: new Map(), bestGame: null }]));
+    kills: 0, ownKills: 0, lost: 0, waterKills: 0, drowned: 0, hogs: 0, leadShare: 0, topDamage: 0, firstBloods: 0, best: null, weapons: new Map(), roles: new Map(), versus: new Map(), bestGame: null }]));
   const records = {};
   const record = (name, value, game, extra, lower = false) => {
     if (value == null) return;
@@ -61,7 +63,7 @@ export function performance(games, players) {
       const r = rows.get(key.get(normName(t.owner)));
       if (r) {
         r.games++; if (d.winner === i) r.wins++;
-        for (const k of ['turns', 'skips', 'hitTurns', 'thinkTicks', 'dealt', 'toOwn', 'taken', 'kills', 'ownKills', 'lost', 'hogs', 'leadShare']) r[k] += t[k] || 0;
+        for (const k of ['turns', 'skips', 'hitTurns', 'thinkTicks', 'dealt', 'toOwn', 'taken', 'kills', 'ownKills', 'lost', 'waterKills', 'drowned', 'hogs', 'leadShare']) r[k] += t[k] || 0;
         if (d.facts.topDamage === i) r.topDamage++;
         for (const [type, n] of t.weapons) r.weapons.set(type, (r.weapons.get(type) || 0) + n);
         if (t.best && (!r.best || t.best.damage > r.best.damage)) r.best = { ...t.best, demo: g.id, day: g.day, theme: g.theme };
@@ -107,6 +109,7 @@ export function performance(games, players) {
     players: [...rows.values()].filter((r) => r.games).map((r) => ({
       player: r.player, games: r.games, wins: r.wins,
       damagePerGame: per(r.dealt, r.games), takenPerGame: per(r.taken, r.games), damagePerTurn: per(r.dealt, r.turns),
+      waterKills: r.waterKills, waterKillsPerGame: per(r.waterKills, r.games), destroyedPerGame: per(r.dealt + r.drowned, r.games),
       killsPerGame: per(r.kills, r.games), lostPerGame: per(r.lost, r.games), killsPerLoss: per(r.kills, r.lost),
       hitRate: per(r.hitTurns, r.turns), skips: r.skips, secondsPerTurn: per(r.thinkTicks, r.turns) / 1000,
       ownDamagePerGame: per(r.toOwn, r.games), ownKills: r.ownKills,
