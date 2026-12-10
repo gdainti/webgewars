@@ -77,6 +77,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 #overlay[hidden] { display: none; }
 
 #transport { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+#recturn { white-space: nowrap; font-size: 12px; }
 #rec { white-space: nowrap; font-variant-numeric: tabular-nums; } #rec.on { border-color: #ff5d5d; color: #ff8a8a; }
 #camera { white-space: nowrap; font-size: 12px; } #camera.on { border-color: var(--accent); color: var(--accent); }
 .vol { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); white-space: nowrap; }

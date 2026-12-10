@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 const el = {
   file: $('file'), stage: $('stage'), drop: $('drop'), overlay: $('overlay'), status: $('status'),
   play: $('play'), restart: $('restart'), back: $('back'), fwd: $('fwd'), prev: $('prevturn'), next: $('nextturn'),
-  speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), camera: $('camera'), shot: $('shot'), rec: $('rec'), seek: $('seek'), marks: $('marks'), time: $('time'),
+  speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), camera: $('camera'), shot: $('shot'), rec: $('rec'), recturn: $('recturn'), seek: $('seek'), marks: $('marks'), time: $('time'),
   turns: $('turns'), turncount: $('turncount'), stats: $('stats'), gameinfo: $('gameinfo'),
   games: $('games'), gamecount: $('gamecount'), tabGames: $('tab-games'), tabTurns: $('tab-turns'),
   shots: $('shots'), shotcount: $('shotcount'), tabShots: $('tab-shots'), lightbox: $('lightbox'),
@@ -30,6 +30,7 @@ const S = {
   follow: true,        // camera mode: the engine follows the action, or the camera stays where the viewer put it
   games: [],           // library records: the server's facts, plus bytes and analysis once loaded
   game: null,          // the open library record
+  recTurn: null,       // a whole-turn recording in progress: { start, end, label }
   wantShot: false,     // a screenshot was asked for: taken after the next drawn frame
   showPlacement: false, // the hog-placing turns are folded into one line unless opened
   kf: null,            // keyframes of the running engine instance (keyframes.js)
@@ -178,6 +179,7 @@ function frame(now) {
     }
     if (S.over) { overlay(''); setStatus('End of demo.'); }
     else if (S.wantShot && S.seekTarget == null && st >= HW_STATE.game) saveScreenshot(M);
+    turnRecording(M);
     syncAudio();
   } catch (e) {
     fail(e);
@@ -250,7 +252,7 @@ function updateUI() {
 }
 
 function setControls(enabled) {
-  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera, el.shot, el.rec]) b.disabled = !enabled;
+  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera, el.shot, el.rec, el.recturn]) b.disabled = !enabled;
 }
 setControls(false);
 
@@ -298,7 +300,37 @@ el.shot.onclick = requestScreenshot;
 // sound, in real time. Pausing, seeking and speed changes end up in the video as they happen.
 const REC = { recorder: null, chunks: [], startedAt: 0, startTick: 0, audio: null, timer: 0, name: '' };
 
-function toggleRecording() { if (REC.recorder) stopRecording(); else startRecording(); }
+function toggleRecording() { S.recTurn = null; if (REC.recorder) stopRecording(); else startRecording(); }
+
+// Record the whole current turn: go to its start, play at normal speed, record until the next turn begins.
+function recordTurn() {
+  if (REC.recorder || S.recTurn) { S.recTurn = null; return stopRecording(); }
+  if (!S.M || S.booting) return;
+  const turn = S.turns[Math.max(0, S.currentTurn)];
+  if (!turn) return setStatus('The turns of this game are not known yet: wait for the analysis to finish.', true);
+  S.recTurn = { start: turn.tick, end: turn.endTick ?? S.total, label: turn.placement ? 'the placing turn' : `turn #${turn.n}` };
+  S.speed = 1; el.speed.value = '1';
+  S.paused = false;
+  seek(turn.tick);
+  setStatus(`Going to the start of ${S.recTurn.label} to record it…`);
+}
+// called every frame: starts the recorder once the game stands at the turn's start, stops it at its end
+function turnRecording(M) {
+  const job = S.recTurn;
+  if (!job) return;
+  const tick = M._hwengine_HW_GameTicks();
+  if (!REC.recorder) {
+    if (S.seekTarget != null || S.booting) return;
+    if (S.over) { S.recTurn = null; return; }
+    startRecording();
+    if (!REC.recorder) { S.recTurn = null; return; }
+    setStatus(`Recording ${job.label}. It stops by itself when the turn ends; R stops it now.`);
+  } else if (tick >= job.end || S.over) {
+    S.recTurn = null;
+    S.paused = true;
+    stopRecording();
+  }
+}
 
 function startRecording() {
   if (!S.M || S.booting || !S.canvas) return;
@@ -366,6 +398,7 @@ function saveRecording(type) {
   }, (e) => setStatus(`Could not store the video (${e.message}); it went to your downloads instead: ${download()}`, true));
 }
 el.rec.onclick = toggleRecording;
+el.recturn.onclick = recordTurn;
 // a recording still running when the page goes away would be lost without a word
 addEventListener('beforeunload', (e) => { if (REC.recorder) { e.preventDefault(); e.returnValue = ''; } });
 

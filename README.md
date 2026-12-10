@@ -118,6 +118,7 @@ R again stops. Both are stored on the server with the game (`data/shots/<demo id
 shown to everyone under the Media tab, where one can be opened, downloaded, or used to jump to its moment of the game.
 Limits: 200 screenshots (4 MB each) and 30 videos (200 MB each) per game. A video is recorded in real time from what
 is shown, pauses and jumps included; if storing it fails it is downloaded instead.
+“⏺ turn” records the whole current turn: it goes to the turn's start, plays at 1× and stops when the next turn begins.
 
 Known limits: games on hand-drawn maps crash the engine build.
 The engine and game data are GPLv2 (Hedgewars).
