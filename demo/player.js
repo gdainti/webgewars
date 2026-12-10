@@ -19,6 +19,7 @@ const el = {
   speed: $('speed'), volume: $('volume'), music: $('music'), teamtags: $('teamtags'), camera: $('camera'), shot: $('shot'), rec: $('rec'), recturn: $('recturn'), seek: $('seek'), marks: $('marks'), time: $('time'),
   turns: $('turns'), turncount: $('turncount'), stats: $('stats'), gameinfo: $('gameinfo'),
   games: $('games'), gamecount: $('gamecount'), tabGames: $('tab-games'), tabTurns: $('tab-turns'),
+  gamefilter: $('gamefilter'), fOrder: $('f-order'), fScript: $('f-script'), fTheme: $('f-theme'), fWinner: $('f-winner'),
   shots: $('shots'), shotcount: $('shotcount'), tabShots: $('tab-shots'), lightbox: $('lightbox'),
 };
 
@@ -561,6 +562,7 @@ function showTab(name) {
     tab.classList.toggle('active', key === name);
     panel.hidden = key !== name;
   }
+  el.gamefilter.hidden = name !== 'games';
 }
 el.tabGames.onclick = () => showTab('games');
 el.tabTurns.onclick = () => showTab('turns');
@@ -690,9 +692,41 @@ function renderGameInfo(fileName) {
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+// The list of games: ordered by the date of the game (newest or oldest first), and narrowed by game
+// type, map theme and winner. The choices offered are the ones that occur in the library.
+const F = { order: localStorage.getItem('hw-order') === 'asc' ? 'asc' : 'desc', script: '', theme: '', winner: '' };
+const scriptOf = (g) => g.script || 'Normal game';
+const winnersOf = (g) => (g.summary ? g.summary.winners.map((i) => playerLabels(g.teams)[i]).filter(Boolean) : []);
+
+function fillSelect(select, all, values, current) {
+  const options = [['', all], ...[...new Set(values)].filter(Boolean).sort((a, b) => a.localeCompare(b)).map((v) => [v, v])];
+  if (current && !options.some(([v]) => v === current)) options.push([current, current]);
+  const html = options.map(([v, label]) => `<option value="${esc(v)}"${v === current ? ' selected' : ''}>${esc(label)}</option>`).join('');
+  if (select.dataset.html !== html) { select.innerHTML = html; select.dataset.html = html; }
+}
+function renderFilters() {
+  el.fOrder.textContent = F.order === 'desc' ? 'Newest first ↓' : 'Oldest first ↑';
+  fillSelect(el.fScript, 'Any game type', S.games.map(scriptOf), F.script);
+  fillSelect(el.fTheme, 'Any theme', S.games.map((g) => g.theme), F.theme);
+  fillSelect(el.fWinner, 'Any winner', S.games.flatMap(winnersOf), F.winner);
+  for (const o of el.fTheme.options) if (o.value) o.textContent = themeLabel(o.value);
+}
+el.fOrder.onclick = () => { F.order = F.order === 'desc' ? 'asc' : 'desc'; localStorage.setItem('hw-order', F.order); renderGames(); };
+el.fScript.onchange = () => { F.script = el.fScript.value; renderGames(); };
+el.fTheme.onchange = () => { F.theme = el.fTheme.value; renderGames(); };
+el.fWinner.onchange = () => { F.winner = el.fWinner.value; renderGames(); };
+
 function renderGames() {
-  const games = [...S.games].sort((a, b) => b.date - a.date);
-  el.gamecount.textContent = games.length ? `(${games.length})` : '';
+  renderFilters();
+  const dir = F.order === 'desc' ? -1 : 1;
+  const games = S.games
+    .filter((g) => (!F.script || scriptOf(g) === F.script) && (!F.theme || g.theme === F.theme) && (!F.winner || winnersOf(g).includes(F.winner)))
+    .sort((a, b) => dir * (a.date - b.date) || a.name.localeCompare(b.name));
+  el.gamecount.textContent = !S.games.length ? '' : games.length === S.games.length ? `(${games.length})` : `(${games.length}/${S.games.length})`;
+  if (S.games.length && !games.length) {
+    el.games.innerHTML = '<p class="dim pad">No game matches these filters.</p>';
+    return;
+  }
   if (!games.length) {
     el.games.innerHTML = '<p class="dim pad">No games yet. Use “Add demos…” or drop demo files anywhere on the page — they are stored on the server and listed here for everyone.</p>';
     return;
