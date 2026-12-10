@@ -9,6 +9,7 @@ import { buildTurns, computeStats } from './analysis.js';
 import { ammoName } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
+import { renderSeasons } from './seasons.js';
 import { listGames, deleteGame, dateFromName } from './store.js';
 
 const W = 1280, H = 720;
@@ -538,6 +539,7 @@ function stepTurn(dir) {
 
 document.addEventListener('keydown', (e) => {
   if (!el.lightbox.hidden) { if (e.key === 'Escape') closeShot(); return; }
+  if (!$('seasons').hidden) { if (e.key === 'Escape') showSeasons(false); return; }
   if (!S.demo || e.target.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
   // a slider or checkbox that was just used keeps the focus: give the keys back to the player
   if (e.target.tagName === 'INPUT') { if (e.target.type !== 'range' && e.target.type !== 'checkbox') return; e.target.blur(); }
@@ -717,6 +719,32 @@ function renderFilters() {
   const html = '<option value="">Any season</option>' + seasons.map((n) => `<option value="${n}"${String(n) === F.season ? ' selected' : ''}>Season ${n}</option>`).join('');
   if (el.fSeason.dataset.html !== html) { el.fSeason.innerHTML = html; el.fSeason.dataset.html = html; }
 }
+// ---- seasons view: the games table as a whole, over the player
+const seasonsEl = $('seasons'), seasonsBody = $('seasons-body'), seasonsBtn = $('seasons-btn');
+async function loadSeasons() {
+  try { S.seasons = await api('seasons'); } catch (e) { console.error(e); S.seasons = null; }
+  seasonsBtn.hidden = !S.seasons;
+  if (!seasonsEl.hidden) seasonsBody.innerHTML = renderSeasons(S.seasons);
+}
+function showSeasons(show) {
+  seasonsEl.hidden = !show;
+  if (!show) return;
+  if (S.M && !S.paused) { S.paused = true; }
+  seasonsBody.innerHTML = renderSeasons(S.seasons);
+  loadSeasons();   // the table may have changed since the page was opened
+}
+seasonsBtn.onclick = () => showSeasons(seasonsEl.hidden);
+$('seasons-close').onclick = () => showSeasons(false);
+seasonsBody.addEventListener('click', (e) => {
+  const say = e.target.closest('[data-comment]');
+  if (say) { const row = say.closest('tr').nextElementSibling; row.hidden = !row.hidden; return; }
+  const link = e.target.closest('[data-demo]');
+  if (!link) return;
+  e.preventDefault();
+  const game = S.games.find((g) => g.id === link.dataset.demo);
+  if (game) { showSeasons(false); openGame(game); }
+});
+
 el.fOrder.onclick = () => { F.order = F.order === 'desc' ? 'asc' : 'desc'; localStorage.setItem('hw-order', F.order); renderGames(); };
 el.fScript.onchange = () => { F.script = el.fScript.value; renderGames(); };
 el.fTheme.onchange = () => { F.theme = el.fTheme.value; renderGames(); };
@@ -874,6 +902,7 @@ function applyAnalysis(game) {
 async function loadLibrary() {
   try {
     for (const meta of await api('demos')) mergeGame(meta);
+    loadSeasons();
   } catch (e) { console.error(e); setStatus(`Could not load the list of games: ${e.message}`, true); }
   renderGames();
   // games an earlier version of this page kept in the browser move to the server once

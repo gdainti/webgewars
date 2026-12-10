@@ -37,6 +37,21 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .comments summary { display: inline-block; cursor: pointer; font-size: 12px; padding: 3px 9px; border: 1px solid rgba(255,255,255,.2); border-radius: 12px; color: var(--dim); list-style: none; user-select: none; }
 .comments summary::-webkit-details-marker { display: none; }
 .comments[open] summary { margin-bottom: 8px; color: inherit; }
+#seasons { position: fixed; inset: 0; z-index: 40; background: var(--bg); overflow-y: auto; padding: 0 16px 40px; }
+#seasons[hidden] { display: none; }
+.seasonsbar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 14px; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.seasonsbar h2 { margin: 0; font-size: 18px; flex: 1; }
+#seasons-body { margin-top: 14px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); max-width: 1500px; }
+#seasons a { color: var(--accent); text-decoration: none; }
+.facts { margin: 0; padding-left: 18px; } .facts li { margin: 5px 0; }
+.form i { display: inline-block; width: 9px; height: 9px; margin-right: 3px; border-radius: 50%; border: 1px solid var(--dim); }
+.form i.w { background: var(--accent); border-color: var(--accent); }
+.season { border-top: 1px solid rgba(255,255,255,.08); padding: 6px 0; }
+.season > summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 4px 0; }
+.season > summary .score { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+.season table { margin: 6px 0 10px; }
+.season .acts { white-space: nowrap; } .season .acts button { font-size: 12px; padding: 2px 7px; margin-left: 4px; }
+.commentrow td { white-space: normal; background: rgba(0,0,0,.2); }
 .chip.season { border-color: var(--accent); }
 .card .quote { white-space: normal; border-left: 3px solid rgba(255,255,255,.25); padding-left: 10px; }
 .mediah { margin: 12px 10px 0; font-size: 12px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--dim); }

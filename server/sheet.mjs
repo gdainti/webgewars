@@ -179,6 +179,107 @@ export function matchDemos(table, demos) {
   return out;
 }
 
+/**
+ * The whole table for the seasons page: every season with its games and final standings, all-time
+ * numbers per player and facts worth pointing out. `demoOfRow` maps a row to the id of its stored demo.
+ */
+export function seasonsView(table, demoOfRow = new Map()) {
+  if (!table) return null;
+  const players = table.players.filter((p, i) => table.games.some((g) => g.winner === p) || table.seasons.some((x) => x.totals[i] > 0));
+  const minutes = (g) => { const m = /\d+/.exec(g.duration); return m ? Number(m[0]) : null; };
+  const count = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); if (k != null && k !== '') m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const top = (m) => [...m].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+  const roles = (g) => g.survivors.split(/[,;/]+/).map((r) => r.trim()).filter(Boolean);
+
+  const seasons = table.seasons.map((s) => {
+    // a season kept only as totals (no game rows) still counts with those totals
+    const wins = players.map((p) => (s.games.length ? s.games.filter((g) => g.winner === p).length : s.totals[table.players.indexOf(p)] || 0));
+    const standings = players.map((p, i) => ({ player: p, wins: wins[i], place: 1 + wins.filter((w) => w > wins[i]).length }))
+      .sort((a, b) => a.place - b.place || a.player.localeCompare(b.player));
+    // who was in front after each game: '' while the lead is shared
+    let lead = '', changes = 0;
+    const run = players.map(() => 0);
+    for (const g of s.games) {
+      const i = players.indexOf(g.winner);
+      if (i >= 0) run[i]++;
+      const max = Math.max(...run), ahead = players.filter((_, k) => run[k] === max);
+      const now = ahead.length === 1 ? ahead[0] : '';
+      if (now && now !== lead) { if (lead) changes++; lead = now; }
+    }
+    const sorted = [...wins].sort((a, b) => b - a);
+    return {
+      number: s.number, winner: s.winner, note: s.note, standings, leadChanges: changes,
+      over: s !== table.seasons[table.seasons.length - 1] && s !== [...table.seasons].reverse().find((x) => x.games.length),
+      untracked: s.games.length ? 0 : wins.reduce((a, b) => a + b, 0),
+      margin: sorted.length > 1 ? sorted[0] - sorted[1] : 0,
+      games: s.games.map((g) => ({
+        n: g.numberInSeason, day: g.day, theme: g.theme, winner: g.winner, survivors: g.survivors, minutes: minutes(g),
+        comment: [g.comment, g.info].filter(Boolean).join('\n\n'),
+        demo: demoOfRow.get(table.games.indexOf(g)) ?? null,
+      })),
+    };
+  });
+
+  const games = table.games, decided = games.filter((g) => g.winner);
+  // wins of the seasons that have no game rows
+  const bare = table.seasons.filter((x) => !x.games.length);
+  const extra = (p) => bare.reduce((a, x) => a + (x.totals[table.players.indexOf(p)] || 0), 0);
+  const extraAll = players.reduce((a, p) => a + extra(p), 0);
+  const allTime = players.map((p) => {
+    let best = 0, run = 0;
+    for (const g of decided) { run = g.winner === p ? run + 1 : 0; best = Math.max(best, run); }
+    let dry = 0, worst = 0;
+    for (const g of decided) { dry = g.winner === p ? 0 : dry + 1; worst = Math.max(worst, dry); }
+    const themes = top(count(decided.filter((g) => g.winner === p), (g) => g.theme));
+    const never = [...new Set(games.map((g) => g.theme))].filter((t) => !themes.some(([k]) => k === t)).sort();
+    const won = decided.filter((g) => g.winner === p);
+    const mins = won.map(minutes).filter((m) => m != null);
+    return {
+      player: p, wins: won.length + extra(p), share: decided.length + extraAll ? (won.length + extra(p)) / (decided.length + extraAll) : 0,
+      seasonsWon: table.seasons.filter((s) => s.winner === p).length,
+      bestStreak: best, currentStreak: run, longestDrought: worst,
+      form: decided.slice(-10).map((g) => g.winner === p),
+      bestThemes: themes.slice(0, 3).map(([theme, wins]) => ({ theme, wins })), neverWonOn: never,
+      roles: top(count(won.flatMap(roles), (r) => r)).slice(0, 4).map(([role, n]) => ({ role, n })),
+      averageWinMinutes: mins.length ? Math.round(mins.reduce((a, b) => a + b, 0) / mins.length) : null,
+    };
+  }).sort((a, b) => b.wins - a.wins || a.player.localeCompare(b.player));
+
+  const themeNames = [...new Set(games.map((g) => g.theme))].sort();
+  const themes = themeNames.map((theme) => {
+    const on = games.filter((g) => g.theme === theme);
+    return { theme, games: on.length, wins: players.map((p) => on.filter((g) => g.winner === p).length), draws: on.filter((g) => !g.winner).length };
+  });
+  const timed = games.filter((g) => minutes(g) != null);
+  const weekdays = [1, 2, 3, 4, 5, 6, 0].map((d) => {
+    const on = games.filter((g) => new Date(g.day + 'T00:00:00Z').getUTCDay() === d);
+    return { day: d, games: on.length, wins: players.map((p) => on.filter((g) => g.winner === p).length) };
+  });
+  const years = top(count(games, (g) => g.day.slice(0, 4))).sort((a, b) => a[0].localeCompare(b[0])).map(([year]) => {
+    const on = games.filter((g) => g.day.startsWith(year));
+    return { year, games: on.length, wins: players.map((p) => on.filter((g) => g.winner === p).length) };
+  });
+  const ref = (g) => g && { day: g.day, theme: g.theme, winner: g.winner, season: g.season, minutes: minutes(g), demo: demoOfRow.get(games.indexOf(g)) ?? null };
+  const byLength = [...timed].sort((a, b) => minutes(a) - minutes(b));
+  const done = seasons.filter((s) => s.winner);
+  return {
+    players, seasons, allTime, themes, weekdays, years,
+    totals: { games: games.length + extraAll, decided: decided.length + extraAll, draws: games.length - decided.length, seasons: seasons.length,
+      first: games[0]?.day ?? null, last: games[games.length - 1]?.day ?? null, withDemo: demoOfRow.size },
+    survivors: top(count(games.flatMap(roles), (r) => r)).map(([role, n]) => ({ role, n })),
+    soleSurvivors: top(count(games.filter((g) => roles(g).length === 1), (g) => roles(g)[0])).map(([role, n]) => ({ role, n })),
+    length: timed.length ? {
+      noted: timed.length, average: Math.round(timed.reduce((a, g) => a + minutes(g), 0) / timed.length),
+      shortest: ref(byLength[0]), longest: ref(byLength[byLength.length - 1]),
+    } : null,
+    records: {
+      closestSeasons: done.filter((s) => s.margin === Math.min(...done.map((x) => x.margin))).map((s) => s.number),
+      clearestSeason: done.length ? [...done].sort((a, b) => b.margin - a.margin)[0].number : null,
+      mostLeadChanges: seasons.length ? [...seasons].sort((a, b) => b.leadChanges - a.leadChanges)[0] && { season: [...seasons].sort((a, b) => b.leadChanges - a.leadChanges)[0].number, changes: Math.max(...seasons.map((s) => s.leadChanges)) } : null,
+    },
+  };
+}
+
 /** the CSV export address of a spreadsheet's "edit" link, or null */
 export function exportUrl(link) {
   let url;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCsv, parseTable, matchDemo, matchDemos, demoDays, exportUrl, createTableSource } from './sheet.mjs';
+import { parseCsv, parseTable, matchDemo, matchDemos, seasonsView, demoDays, exportUrl, createTableSource } from './sheet.mjs';
 
 const CSV = [
   'date,map,gdainti,NotToday,Arond,FreeWind,comment,info,specialists,duration,screens,xx',
@@ -114,4 +114,26 @@ test('a restarted game: the row goes to the demo that was played out', () => {
   assert.deepEqual([...rows.keys()].sort(), ['b', 'c']);
   assert.equal(rows.get('b').numberInSeason, 2);
   assert.equal(matchDemos(null, [played]).size, 0);
+});
+
+test('the seasons page gets standings, all-time numbers and records', () => {
+  const t = parseTable(CSV);
+  const v = seasonsView(t, new Map([[5, 'demo-b']]));
+  assert.deepEqual(v.players, ['gdainti', 'NotToday', 'Arond']);
+  assert.deepEqual(v.seasons[0].standings.map((s) => [s.place, s.player, s.wins]), [[1, 'gdainti', 2], [2, 'Arond', 1], [2, 'NotToday', 1]]);
+  assert.equal(v.seasons[0].leadChanges, 1);                 // NotToday led, then gdainti
+  assert.equal(v.seasons[1].games[1].demo, 'demo-b');
+  assert.equal(v.seasons[1].games[0].minutes, 69);
+  const g = v.allTime[0];
+  assert.deepEqual([g.player, g.wins, g.seasonsWon, g.bestStreak, g.currentStreak], ['gdainti', 3, 1, 2, 1]);
+  assert.deepEqual(g.form, [false, true, true, false, false, true]);
+  assert.deepEqual(v.totals, { games: 7, decided: 6, draws: 1, seasons: 2, first: '2018-01-23', last: '2026-11-09', withDemo: 1 });
+  assert.deepEqual(v.survivors, [{ role: 'Sniper', n: 1 }, { role: 'Soldier', n: 1 }]);
+  assert.equal(v.length.longest.minutes, 70);
+  assert.equal(v.themes.find((x) => x.theme === 'city').games, 2);
+  assert.equal(seasonsView(null), null);
+  // a season kept only as totals counts with them
+  const bare = seasonsView(parseTable(CSV.replace('TOTAL,_,3,2,1,0,/,,,,,', 'Season 0,,5,4,4,0,gdainti,,,,,')));
+  assert.deepEqual(bare.allTime.map((p) => p.wins), [8, 6, 5]);
+  assert.deepEqual([bare.seasons[0].untracked, bare.totals.games], [13, 20]);
 });

@@ -15,6 +15,7 @@
 //   POST /api/demos/:id/videos?tick=&seconds=   body: a WebM file, written straight to disk
 //   GET  /api/demos/:id/videos/:file the WebM (byte ranges supported, for seeking)
 //   Each demo carries `table`: its row of the games table (sheet.mjs), or null.
+//   GET  /api/seasons                the games table as seasons, standings and all-time numbers; null without a table
 //   POST /api/events                 facts for the events chat (see events.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -26,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { parseDemo } from '../demo/hwd.js';
 import { notifierFromEnv } from './notifier.mjs';
 import { createEvents } from './events.mjs';
-import { createTableSource, matchDemos } from './sheet.mjs';
+import { createTableSource, matchDemos, seasonsView } from './sheet.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -211,6 +212,11 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/api/seasons' && req.method === 'GET') {
+      const t = await table.get();
+      const rows = new Map([...matchDemos(t, demos.values())].map(([id, m]) => [m.row, id]));
+      return json(res, 200, seasonsView(t, rows));
+    }
     if (url.pathname === '/healthz') return json(res, 200, { ok: true, demos: demos.size });
     if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method not allowed' });

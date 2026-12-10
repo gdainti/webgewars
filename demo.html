@@ -13,6 +13,7 @@
   <span class="sep">/</span>
   <h1>Demo player</h1>
   <label class="btn primary">Add demos…<input id="file" type="file" accept=".hwd" multiple hidden></label>
+  <button id="seasons-btn" title="Seasons, standings and all-time numbers from the games table" hidden>🏆 Seasons</button>
   <div id="gameinfo"></div>
 </header>
 
@@ -72,6 +73,11 @@
     <div id="shots" hidden><p class="dim pad">Pick a game to see its screenshots and videos.</p></div>
   </aside>
 </main>
+
+<section id="seasons" hidden>
+  <div class="seasonsbar"><h2>Seasons</h2><button id="seasons-close">✕ Back to the player</button></div>
+  <div id="seasons-body"></div>
+</section>
 
 <div id="lightbox" hidden>
   <img id="lightbox-img" alt="Screenshot">

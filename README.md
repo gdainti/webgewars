@@ -131,6 +131,11 @@ number in the list, can be filtered by season, and gets a "From the games table"
 that game, the winner, survivors, noted length, comments and screenshot links. Without the setting, or when the sheet
 cannot be read or looks different, the player works as before.
 
+Seasons: with a games table, the “🏆 Seasons” button opens the table as a whole: all-time standings (wins, share,
+seasons won, best run, last ten), a list of facts worth knowing, favourite maps and surviving specialists per player,
+wins by year, weekday and map, and every season with its games and the running score. A game whose demo is stored has
+a “watch” button. What the players wrote is behind a 💬 button, there and in a game's statistics.
+
 Known limits: games on hand-drawn maps crash the engine build.
 The engine and game data are GPLv2 (Hedgewars).
 
