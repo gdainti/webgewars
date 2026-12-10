@@ -4,10 +4,17 @@ Demo link: [https://webgewars.gdainti.com/](https://webgewars.gdainti.com/)
 
 [Hedgewars](https://hedgewars.org) (GPLv2) in the browser, in three parts:
 
-- **Training** (`index.html`): the five original training missions, played in the original 1.0.0
-  engine compiled to WebAssembly: the same build the demo player uses (`demo/engine`). The page
-  writes the setup the game's own frontend would send (`demo/mission.js`) and lets the engine take
-  the keyboard and mouse (`demo/play.js`).
+- **Play** (`index.html`): the original 1.0.0 engine compiled to WebAssembly, the same build the
+  demo player uses (`demo/engine`). The page writes the setup the game's own frontend would send
+  (`demo/mission.js`) and lets the engine take the keyboard and mouse (`demo/play.js`).
+  - **Single player**: a game against one to four bot teams, or several players taking turns at
+    one keyboard, on a random map of the chosen theme; normal rules or one of a few styles
+    (Highlander, The Specialists, …). The bots are the engine's own. The original runs their
+    thinking on a thread; this build has none, so they think inside a game step and the picture
+    can stand still for a moment (up to a couple of seconds) when a bot's turn starts.
+  - **Missions**: the training missions, challenges and scenarios that come with the game
+    (`demo/missions.js`). High scores are not kept: a mission asking for a saved value is told
+    there is none. The campaigns are not offered.
 - **Demo player** (`demo.html`): see below.
 - **JavaScript port** (`port.html`, `src/`): the earlier hand-written port of the engine, covering
   Basic Bazooka Training and Basic Grenade Training. Physics, rendering and mission scripts are

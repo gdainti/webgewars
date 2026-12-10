@@ -514,7 +514,7 @@ var tempI64;
 // end include: runtime_debug.js
 // === Body ===
 var ASM_CONSTS = {
-  1091214: $0 => {
+  1090446: $0 => {
     var str = UTF8ToString($0) + "\n\n" + "Abort/Retry/Ignore/AlwaysIgnore? [ariA] :";
     var reply = window.prompt(str, "i");
     if (reply === null) {
@@ -522,7 +522,7 @@ var ASM_CONSTS = {
     }
     return allocate(intArrayFromString(reply), "i8", ALLOC_NORMAL);
   },
-  1091439: () => {
+  1090671: () => {
     if (typeof (AudioContext) !== "undefined") {
       return true;
     } else if (typeof (webkitAudioContext) !== "undefined") {
@@ -530,7 +530,7 @@ var ASM_CONSTS = {
     }
     return false;
   },
-  1091586: () => {
+  1090818: () => {
     if ((typeof (navigator.mediaDevices) !== "undefined") && (typeof (navigator.mediaDevices.getUserMedia) !== "undefined")) {
       return true;
     } else if (typeof (navigator.webkitGetUserMedia) !== "undefined") {
@@ -538,7 +538,7 @@ var ASM_CONSTS = {
     }
     return false;
   },
-  1091820: $0 => {
+  1091052: $0 => {
     if (typeof (Module["SDL2"]) === "undefined") {
       Module["SDL2"] = {};
     }
@@ -562,11 +562,11 @@ var ASM_CONSTS = {
     }
     return SDL2.audioContext === undefined ? -1 : 0;
   },
-  1092372: () => {
+  1091604: () => {
     var SDL2 = Module["SDL2"];
     return SDL2.audioContext.sampleRate;
   },
-  1092440: ($0, $1, $2, $3) => {
+  1091672: ($0, $1, $2, $3) => {
     var SDL2 = Module["SDL2"];
     var have_microphone = function(stream) {
       if (SDL2.capture.silenceTimer !== undefined) {
@@ -608,7 +608,7 @@ var ASM_CONSTS = {
       }, have_microphone, no_microphone);
     }
   },
-  1094133: ($0, $1, $2, $3) => {
+  1093365: ($0, $1, $2, $3) => {
     var SDL2 = Module["SDL2"];
     SDL2.audio.scriptProcessorNode = SDL2.audioContext["createScriptProcessor"]($1, 0, $0);
     SDL2.audio.scriptProcessorNode["onaudioprocess"] = function(e) {
@@ -640,7 +640,7 @@ var ASM_CONSTS = {
       SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1e3);
     }
   },
-  1095308: ($0, $1) => {
+  1094540: ($0, $1) => {
     var SDL2 = Module["SDL2"];
     var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels;
     for (var c = 0; c < numChannels; ++c) {
@@ -659,7 +659,7 @@ var ASM_CONSTS = {
       }
     }
   },
-  1095913: ($0, $1) => {
+  1095145: ($0, $1) => {
     var SDL2 = Module["SDL2"];
     var buf = $0 >>> 2;
     var numChannels = SDL2.audio.currentOutputBuffer["numberOfChannels"];
@@ -673,7 +673,7 @@ var ASM_CONSTS = {
       }
     }
   },
-  1096402: $0 => {
+  1095634: $0 => {
     var SDL2 = Module["SDL2"];
     if ($0) {
       if (SDL2.capture.silenceTimer !== undefined) {
@@ -707,7 +707,7 @@ var ASM_CONSTS = {
       SDL2.audioContext = undefined;
     }
   },
-  1097408: ($0, $1, $2) => {
+  1096640: ($0, $1, $2) => {
     var w = $0;
     var h = $1;
     var pixels = $2;
@@ -778,7 +778,7 @@ var ASM_CONSTS = {
     }
     SDL2.ctx.putImageData(SDL2.image, 0, 0);
   },
-  1098876: ($0, $1, $2, $3, $4) => {
+  1098108: ($0, $1, $2, $3, $4) => {
     var w = $0;
     var h = $1;
     var hot_x = $2;
@@ -815,18 +815,18 @@ var ASM_CONSTS = {
     stringToUTF8(url, urlBuf, url.length + 1);
     return urlBuf;
   },
-  1099864: $0 => {
+  1099096: $0 => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = UTF8ToString($0);
     }
   },
-  1099947: () => {
+  1099179: () => {
     if (Module["canvas"]) {
       Module["canvas"].style["cursor"] = "none";
     }
   },
-  1100016: () => window.innerWidth,
-  1100046: () => window.innerHeight
+  1099248: () => window.innerWidth,
+  1099278: () => window.innerHeight
 };
 
 function hw_event(kind, a, b, c, d) {

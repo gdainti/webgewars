@@ -1,0 +1,35 @@
+// The challenges and scenarios that come with the game: [title, script]. Their scripts bring the map,
+// the teams and the weapons themselves.
+const C = 'Missions/Challenge/', S = 'Missions/Scenario/';
+export const CHALLENGES = [
+  ['Target Practice: Bazooka (easy)', C + 'Target_Practice_-_Bazooka_easy.lua'],
+  ['Target Practice: Bazooka (hard)', C + 'Target_Practice_-_Bazooka_hard.lua'],
+  ['Target Practice: Grenade (easy)', C + 'Target_Practice_-_Grenade_easy.lua'],
+  ['Target Practice: Grenade (hard)', C + 'Target_Practice_-_Grenade_hard.lua'],
+  ['Target Practice: Cluster Bomb', C + 'Target_Practice_-_Cluster_Bomb.lua'],
+  ['Target Practice: Shotgun', C + 'Target_Practice_-_Shotgun.lua'],
+  ['Target Practice: Homing Bee', C + 'Target_Practice_-_Homing_Bee.lua'],
+  ['Sniper Rifle Training', C + 'Basic_Training_-_Sniper_Rifle.lua'],
+  ['Speed Shoppa: Hedgelove', C + 'Challenge_-_Speed_Shoppa_-_Hedgelove.lua'],
+  ['Speed Shoppa: Ropes', C + 'Challenge_-_Speed_Shoppa_-_Ropes.lua'],
+  ['Speed Shoppa: ShoppaKing', C + 'Challenge_-_Speed_Shoppa_-_ShoppaKing.lua'],
+  ['Climb Home', C + 'ClimbHome.lua'],
+  ['RC Plane Challenge', C + 'User_Mission_-_RCPlane_Challenge.lua'],
+  ['Rope-knocking Challenge', C + 'User_Mission_-_Rope_Knock_Challenge.lua'],
+  ['That Sinking Feeling', C + 'User_Mission_-_That_Sinking_Feeling.lua'],
+];
+export const SCENARIOS = [
+  ['Bazooka Battlefield', S + 'Bazooka_Battlefield.lua'],
+  ['Big Armory', S + 'Big_Armory.lua'],
+  ['Tentacle Terror', S + 'Tentacle_Terror.lua'],
+  ['Bamboo Thicket', S + 'User_Mission_-_Bamboo_Thicket.lua'],
+  ['Dangerous Ducklings', S + 'User_Mission_-_Dangerous_Ducklings.lua'],
+  ['Diver', S + 'User_Mission_-_Diver.lua'],
+  ['Newton and the Hammock', S + 'User_Mission_-_Newton_and_the_Hammock.lua'],
+  ['Nobody Laugh', S + 'User_Mission_-_Nobody_Laugh.lua'],
+  ['Spooky Tree', S + 'User_Mission_-_Spooky_Tree.lua'],
+  ['Teamwork', S + 'User_Mission_-_Teamwork.lua'],
+  ['Teamwork 2', S + 'User_Mission_-_Teamwork_2.lua'],
+  ['The Great Escape', S + 'User_Mission_-_The_Great_Escape.lua'],
+  ['Portal', S + 'portal.lua'],
+];

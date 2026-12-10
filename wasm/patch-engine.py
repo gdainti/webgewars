@@ -327,3 +327,21 @@ function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;
 begin"""),
 ])
 print('engine patched')
+
+# --- bots: the engine thinks on a thread of its own, which this build does not have. Think inline
+# instead, without the pauses that only made sense beside a running game. Demos are not affected:
+# a replay never runs the bot code.
+patch('uAI.pas', [
+    ("ThinkThread:= SDL_CreateThread(@Think, PChar('think'), Me);\nSDL_DetachThread(ThinkThread);",
+     "{$IFDEF WEBGL}\nThink(Me);\n{$ELSE}\nThinkThread:= SDL_CreateThread(@Think, PChar('think'), Me);\nSDL_DetachThread(ThinkThread);\n{$ENDIF}"),
+    ("            SDL_Delay(700);", "            {$IFDEF WEBGL}Think:= 0{$ELSE}SDL_Delay(700){$ENDIF};"),
+    ("        end else SDL_Delay(100)\n", "        end else {$IFDEF WEBGL}Think:= 0{$ELSE}SDL_Delay(100){$ENDIF}\n"),
+    ("        if not StopThinking then\n            SDL_Delay(100)\n", "        if not StopThinking then\n            {$IFDEF WEBGL}Think:= 0{$ELSE}SDL_Delay(100){$ENDIF}\n"),
+])
+
+# --- missions ask the game's frontend for saved values (high scores, campaign progress) and wait
+# for the reply. There is no frontend here to reply, so the answer is "nothing saved".
+patch('uScript.pas', [
+    ("        SendIPCAndWaitReply('V?' + lua_tostring(L, 1) + #0);", "        {$IFDEF WEBGL}CampaignVariable:= ''{$ELSE}SendIPCAndWaitReply('V?' + lua_tostring(L, 1) + #0){$ENDIF};"),
+    ("        SendIPCAndWaitReply('v?' + lua_tostring(L, 1) + #0);", "        {$IFDEF WEBGL}MissionVariable:= ''{$ELSE}SendIPCAndWaitReply('v?' + lua_tostring(L, 1) + #0){$ENDIF};"),
+])
