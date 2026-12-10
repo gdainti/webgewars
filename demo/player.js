@@ -825,7 +825,7 @@ function renderStats() {
       html += `<tr class="${h.alive ? '' : 'dead'}"><td class="l">${hogLabel(h.id, true)}</td>${cell(h.turns, mx.turns)}${cell(h.dealtEnemy, mx.dealtEnemy)}${cell(h.kills, mx.kills)}`
         + `<td>${h.dealtTeam}</td><td>${h.dealtSelf}</td>${cell(h.taken, mx.taken)}<td class="l">${fate}</td><td class="l">${topWeapons(h.weapons, 5)}</td></tr>`;
     }
-    cards.push(`<div class="card wide">${html}</table></div><p class="dim">“What it used” shows each hog's role — for example an engineer mostly places girders.</p></div>`);
+    cards.push(`<div class="card wide">${html}</table></div></div>`);
   }
 
   // --- hog vs hog
