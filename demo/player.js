@@ -1008,11 +1008,11 @@ function tableCard(t) {
   if (t.winner) html += `<p><b>Winner in the table:</b> ${esc(t.winner)}</p>`;
   if (t.survivors) html += `<p><b>Survived:</b> ${esc(t.survivors)}</p>`;
   if (t.duration) html += `<p><b>Length noted:</b> ${esc(t.duration)}</p>`;
-  if (t.comment) html += `<p class="quote">${text(t.comment)}</p>`;
-  if (t.info) html += `<p class="dim">${text(t.info)}</p>`;
-  if (t.notes) html += `<p class="dim">${text(t.notes)}</p>`;
   if (t.links.length) html += '<p>' + t.links.filter((l) => /^https?:\/\//.test(l)).map((l, i) => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">Screenshot ${i + 1}</a>`).join(' &nbsp; ') + '</p>';
-  if (t.seasonNote) html += `<p class="dim small">Season note: ${text(t.seasonNote)}</p>`;
+  // what the players wrote stays folded away until asked for
+  const written = [t.comment && `<p class="quote">${text(t.comment)}</p>`, t.info && `<p class="dim">${text(t.info)}</p>`,
+    t.notes && `<p class="dim">${text(t.notes)}</p>`, t.seasonNote && `<p class="dim small">Season note: ${text(t.seasonNote)}</p>`].filter(Boolean);
+  if (written.length) html += `<details class="comments"><summary>💬 Comments</summary>${written.join('')}</details>`;
   html += `<p class="dim small">Matched by ${esc(t.matchedBy)}.</p>`;
   return `<div class="card">${html}</div>`;
 }

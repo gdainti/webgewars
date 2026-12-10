@@ -1,5 +1,7 @@
 # Webgewars
 
+Demo link: [https://webgewars.gdainti.com/](https://webgewars.gdainti.com/)
+
 [Hedgewars](https://hedgewars.org) (GPLv2) in the browser, in three parts:
 
 - **Training** (`index.html`): the five original training missions, played in the original 1.0.0
