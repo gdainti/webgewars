@@ -9,7 +9,7 @@ import { buildTurns, computeStats, gameFacts } from './analysis.js';
 import { ammoName } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
-import { renderSeasons } from './seasons.js';
+import { renderSeasons, renderPlayer, renderSeasonRecap } from './seasons.js';
 import { listGames, deleteGame, dateFromName } from './store.js';
 
 const W = 1280, H = 720;
@@ -761,24 +761,39 @@ function renderFilters() {
 }
 // ---- seasons view: the games table as a whole, over the player
 const seasonsEl = $('seasons'), seasonsBody = $('seasons-body'), seasonsBtn = $('seasons-btn');
+// what the overlay shows: everything, one player's page, or one season's recap
+let seasonsShown = { kind: 'all', id: null };
+function paintSeasons() {
+  const v = S.seasons, k = seasonsShown;
+  seasonsBody.innerHTML = !v ? renderSeasons(v) : k.kind === 'player' ? renderPlayer(v, k.id) : k.kind === 'season' ? renderSeasonRecap(v, k.id) : renderSeasons(v);
+  $('seasons-title').textContent = k.kind === 'player' ? 'Player' : k.kind === 'season' ? 'Season recap' : 'Seasons';
+}
 async function loadSeasons() {
   try { S.seasons = await api('seasons'); } catch (e) { console.error(e); S.seasons = null; }
   seasonsBtn.hidden = !S.seasons;
-  if (!seasonsEl.hidden) seasonsBody.innerHTML = renderSeasons(S.seasons);
+  if (!seasonsEl.hidden) paintSeasons();
   renderGames();   // the season headings of the list use the scores
 }
-function showSeasons(show) {
+function showSeasons(show, what) {
   seasonsEl.hidden = !show;
-  if (!show) return;
+  if (!show) { if (S.game) noteGameInAddress(S.game); else try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ } return; }
+  if (what) seasonsShown = what;
   if (S.M && !S.paused) { S.paused = true; }
-  seasonsBody.innerHTML = renderSeasons(S.seasons);
+  try { history.replaceState(null, '', seasonsShown.kind === 'all' ? '#seasons' : `#${seasonsShown.kind}=${encodeURIComponent(seasonsShown.id)}`); } catch (e) { /* ignore */ }
+  paintSeasons();
+  seasonsEl.scrollTop = 0;
   loadSeasons();   // the table may have changed since the page was opened
 }
-seasonsBtn.onclick = () => showSeasons(seasonsEl.hidden);
+seasonsBtn.onclick = () => showSeasons(seasonsEl.hidden, { kind: 'all', id: null });
 $('seasons-close').onclick = () => showSeasons(false);
 seasonsBody.addEventListener('click', (e) => {
   const say = e.target.closest('[data-comment]');
   if (say) { const row = say.closest('tr').nextElementSibling; row.hidden = !row.hidden; return; }
+  const nav = e.target.closest('[data-player], [data-season], [data-all]');
+  if (nav) {
+    e.preventDefault();
+    return showSeasons(true, nav.dataset.player ? { kind: 'player', id: nav.dataset.player } : nav.dataset.season ? { kind: 'season', id: nav.dataset.season } : { kind: 'all', id: null });
+  }
   const link = e.target.closest('[data-demo]');
   if (!link) return;
   e.preventDefault();
@@ -869,7 +884,9 @@ $('share').onclick = async () => {
 function noteGameInAddress(game) { try { history.replaceState(null, '', '#g=' + game.id.slice(0, 16)); } catch (e) { /* not allowed here */ } }
 async function followLink() {
   const h = new URLSearchParams(location.hash.slice(1));
-  if (location.hash === '#seasons') { showSeasons(true); return true; }
+  if (location.hash === '#seasons') { showSeasons(true, { kind: 'all', id: null }); return true; }
+  if (h.get('player')) { showSeasons(true, { kind: 'player', id: h.get('player') }); return true; }
+  if (h.get('season')) { showSeasons(true, { kind: 'season', id: h.get('season') }); return true; }
   const id = h.get('g');
   if (!id || !/^[0-9a-f]{12,64}$/.test(id)) return false;
   const game = S.games.find((g) => g.id.startsWith(id));

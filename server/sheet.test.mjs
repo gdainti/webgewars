@@ -155,4 +155,12 @@ test('performance adds the games up per player and keeps the records', () => {
   assert.deepEqual([p.records.bloodiest.value, p.records.bloodiest.demo], [2100, 'b']);
   assert.deepEqual([p.records.winFromBehind.player, p.records.winFromBehind.value], ['gdainti', 0.1]);
   assert.equal(p.records.shortest.demo, 'a');
+  // per-specialist numbers and head-to-head, when the digests carry them
+  const hog = (name, o = {}) => ({ name, turns: 5, dealt: 100, kills: 1, taken: 80, alive: false, deaths: 1, ...o });
+  const g2 = [{ id: 'z', day: '2026-11-08', theme: 'stage', season: 2, digest: { turns: 60, ticks: 3600000, winner: 0, facts: facts(), teams: [
+    team('_gdainti', { hogList: [hog('Sniper', { dealt: 300, alive: true, deaths: 0 }), hog('Soldier')], dealtTo: [10, 350, 50], killed: [0, 3, 1] }),
+    team('NotToday', { hogList: [hog('Sniper')], dealtTo: [200, 0, 100], killed: [2, 0, 1] })] } }];
+  const q = performance(g2, ['gdainti', 'NotToday']).players[0];
+  assert.deepEqual(q.roles.map((r) => [r.role, r.dealt, r.survived]), [['Sniper', 300, 1], ['Soldier', 100, 0]]);
+  assert.deepEqual(q.versus, [{ player: 'NotToday', games: 1, dealt: 350, taken: 200, kills: 3, lost: 2 }]);
 });

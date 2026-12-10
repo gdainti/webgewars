@@ -22,6 +22,10 @@ export function digest(bytes, analysis) {
         hogs: info.teams[t.index].hogs.length, leadShare: f.lead.share[t.index] || 0,
         best: t.bestTurn && { damage: t.bestTurn.damage, n: t.bestTurn.n, tick: t.bestTurn.tick, hogName: hogName(t.bestTurn.hog) },
         weapons: [...t.weapons].sort((a, b) => b[1] - a[1]).slice(0, 8),
+        // each hog: in The Specialists its name is its role
+        hogList: st.hogs.filter((h) => h.team === t.index).map((h) => ({ name: h.name, turns: h.turns, dealt: h.dealtEnemy, kills: h.kills, taken: h.taken, alive: h.alive, deaths: h.deaths.length + (h.death ? 1 : 0) })),
+        // damage and kills against each other team, by team index
+        dealtTo: st.damage[t.index].slice(), killed: st.kills[t.index].slice(),
       })),
       facts: {
         totalDamage: f.totalDamage, leadChanges: f.lead.changes, topDamage: f.topDamage,
@@ -40,7 +44,7 @@ export function digest(bytes, analysis) {
 export function performance(games, players) {
   const key = new Map(players.map((p) => [normName(p), p]));
   const rows = new Map(players.map((p) => [p, { player: p, games: 0, wins: 0, turns: 0, skips: 0, hitTurns: 0, thinkTicks: 0, dealt: 0, toOwn: 0, taken: 0,
-    kills: 0, ownKills: 0, lost: 0, hogs: 0, leadShare: 0, topDamage: 0, firstBloods: 0, best: null, weapons: new Map() }]));
+    kills: 0, ownKills: 0, lost: 0, hogs: 0, leadShare: 0, topDamage: 0, firstBloods: 0, best: null, weapons: new Map(), roles: new Map(), versus: new Map(), bestGame: null }]));
   const records = {};
   const record = (name, value, game, extra, lower = false) => {
     if (value == null) return;
@@ -61,6 +65,19 @@ export function performance(games, players) {
         if (d.facts.topDamage === i) r.topDamage++;
         for (const [type, n] of t.weapons) r.weapons.set(type, (r.weapons.get(type) || 0) + n);
         if (t.best && (!r.best || t.best.damage > r.best.damage)) r.best = { ...t.best, demo: g.id, day: g.day, theme: g.theme };
+        if (!r.bestGame || t.dealt > r.bestGame.damage) r.bestGame = { damage: t.dealt, kills: t.kills, demo: g.id, day: g.day, theme: g.theme };
+        for (const h of t.hogList || []) {
+          let x = r.roles.get(h.name);
+          if (!x) { x = { role: h.name, games: 0, turns: 0, dealt: 0, kills: 0, taken: 0, deaths: 0, survived: 0 }; r.roles.set(h.name, x); }
+          x.games++; x.turns += h.turns; x.dealt += h.dealt; x.kills += h.kills; x.taken += h.taken; x.deaths += h.deaths; if (h.alive) x.survived++;
+        }
+        d.teams.forEach((o, j) => {
+          const other = key.get(normName(o.owner));
+          if (j === i || !other || !t.dealtTo) return;
+          let x = r.versus.get(other);
+          if (!x) { x = { player: other, games: 0, dealt: 0, taken: 0, kills: 0, lost: 0 }; r.versus.set(other, x); }
+          x.games++; x.dealt += t.dealtTo[j] || 0; x.kills += t.killed[j] || 0; x.taken += (o.dealtTo && o.dealtTo[i]) || 0; x.lost += (o.killed && o.killed[i]) || 0;
+        });
       }
       if (t.best) record('biggestTurn', t.best.damage, g, { player: name(t.owner), hogName: t.best.hogName, n: t.best.n, tick: t.best.tick });
       record('mostDamage', t.dealt, g, { player: name(t.owner) });
@@ -94,7 +111,8 @@ export function performance(games, players) {
       hitRate: per(r.hitTurns, r.turns), skips: r.skips, secondsPerTurn: per(r.thinkTicks, r.turns) / 1000,
       ownDamagePerGame: per(r.toOwn, r.games), ownKills: r.ownKills,
       leadShare: per(r.leadShare, r.games), topDamageGames: r.topDamage, firstBloods: r.firstBloods,
-      best: r.best, weapons: [...r.weapons].sort((a, b) => b[1] - a[1]).slice(0, 5),
+      best: r.best, bestGame: r.bestGame, weapons: [...r.weapons].sort((a, b) => b[1] - a[1]).slice(0, 8),
+      roles: [...r.roles.values()].sort((a, b) => b.dealt - a.dealt), versus: [...r.versus.values()],
     })),
     records,
   };

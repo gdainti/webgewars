@@ -155,6 +155,10 @@ Seasons: with a games table, the “🏆 Seasons” button opens the table as a 
 seasons won, best run, last ten), a list of facts worth knowing, favourite maps and surviving specialists per player,
 wins by year, weekday and map, and every season with its games and the running score. A game whose demo is stored has
 a “watch” button. What the players wrote is behind a 💬 button, there and in a game's statistics.
+A player's name opens that player's page (`#player=<name>`): seasons, maps, years and weekdays from the table, and
+from the demos their numbers against the others, each specialist's damage, kills and survival, head-to-head damage
+and kills, weapons, records and a list of games. “Recap →” on a season (`#season=<n>`) tells that season: the final
+table, how the lead moved, game by game with each player's damage and kills, and the season's numbers and records.
 “How they play” adds up the table's games whose demo is stored and analyzed (`server/digest.mjs`, the same code as the
 page's statistics): per player damage, kills and losses per game, hit rate, share of the game spent in front, first
 bloods, own-team damage, time per turn and favourite weapons, for all demos and for the current season, plus records

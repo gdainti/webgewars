@@ -285,6 +285,18 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         view.performance = performance(played, view.players);
         const latest = [...view.seasons].reverse().find((x) => x.games.length);
         view.seasonPerformance = latest ? { season: latest.number, ...performance(played.filter((g) => g.season === latest.number), view.players) } : null;
+        // for the season recaps: each season's own numbers, and what every player did in each game
+        const byId = new Map(played.map((g) => [g.id, g]));
+        for (const season of view.seasons) {
+          const own = played.filter((g) => g.season === season.number && g.digest);
+          season.performance = own.length ? performance(own, view.players) : null;
+          for (const game of season.games) {
+            const d = game.demo && byId.get(game.demo)?.digest;
+            if (!d) continue;
+            game.turns = d.turns; game.ticks = d.ticks;
+            game.stats = d.teams.map((t) => ({ owner: t.owner, dealt: t.dealt, kills: t.kills, lost: t.lost, taken: t.taken }));
+          }
+        }
       }
       return json(res, 200, view);
     }
