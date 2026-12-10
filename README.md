@@ -177,7 +177,9 @@ bloods, own-team damage, time per turn and favourite weapons, for all demos and 
 (biggest turn, bloodiest game, least likely win…) that open the game at that moment.
 A game's own statistics start with a Highlights card: first blood, biggest turn, lead changes, hit rates and more.
 
-Known limits: games on hand-drawn maps crash the engine build.
+Hand-drawn maps: the engine's clearing of the land around the drawing wrote past the half-size land
+picture that analysis runs with; `wasm/patch-engine.py` fixes the index. Such games replay, slowly
+when the map is large (an 8192×4096 map analyses at about five times real time).
 The engine and game data are GPLv2 (Hedgewars).
 
 ### Seeking and keyframes

@@ -345,3 +345,12 @@ patch('uScript.pas', [
     ("        SendIPCAndWaitReply('V?' + lua_tostring(L, 1) + #0);", "        {$IFDEF WEBGL}CampaignVariable:= ''{$ELSE}SendIPCAndWaitReply('V?' + lua_tostring(L, 1) + #0){$ENDIF};"),
     ("        SendIPCAndWaitReply('v?' + lua_tostring(L, 1) + #0);", "        {$IFDEF WEBGL}MissionVariable:= ''{$ELSE}SendIPCAndWaitReply('v?' + lua_tostring(L, 1) + #0){$ENDIF};"),
 ])
+
+# --- hand-drawn maps: clearing the land outside the drawing writes the picture of the land with the
+# coordinates of the full-size map. Analysis runs with the half-size picture (reduced quality), where
+# that goes past the end of the array and breaks the engine. With the full-size picture nothing
+# changes; the land itself, which the game is played on, is cleared as before.
+patch('uLandGraphics.pas', [
+    ("        LandPixels[ty, tx]:= 0;\n        Land[Y + ty, X + tx]:= 0;",
+     "        if (cReducedQuality and rqBlurryLand) = 0 then\n            LandPixels[ty, tx]:= 0\n        else\n            LandPixels[ty div 2, tx div 2]:= 0;\n        Land[Y + ty, X + tx]:= 0;"),
+])
