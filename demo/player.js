@@ -1217,7 +1217,7 @@ function renderTurns() {
       const bits = [];
       if (v.damage) bits.push(`<span class="dmg">−${v.damage}</span>`);
       if (v.poisoned) bits.push('<span class="dmg">poisoned</span>');
-      if (v.killed) bits.push(`<span class="dead">${v.drowned ? `drowned (${v.lost} hp)` : 'died'}</span>`);
+      if (v.killed) bits.push(`<span class="dead">${v.waterRose ? 'taken by the rising water' : v.drowned ? `drowned (${v.lost} hp)` : 'died'}</span>`);
       html += `<div class="hit">${dot(vh.team.color)}<span>${esc(vh.hog.name)}${own ? (v.hog === t.hog ? ' <span class="dim">(self)</span>' : ' <span class="dim">(own team)</span>') : ''}</span>${bits.join(' ')}</div>`;
     }
     html += '</div>';
@@ -1397,7 +1397,7 @@ function renderStats() {
       let fate = h.alive ? `alive, ${h.health} hp` : 'gone';
       if (h.death) {
         const k = hogById(S.info, h.death.killer);
-        fate = `${h.death.drowned ? `drowned with ${h.death.lost} hp,` : 'died'} turn #${h.death.turn}` + (k && h.death.killer !== h.id ? ` — ${esc(k.hog.name)}` : h.death.killer === h.id ? ' — own doing' : '');
+        fate = `${h.death.waterRose ? 'taken by the rising water,' : h.death.drowned ? `drowned with ${h.death.lost} hp,` : 'died'} turn #${h.death.turn}` + (k && h.death.killer !== h.id ? ` — ${esc(k.hog.name)}` : h.death.killer === h.id ? ' — own doing' : '');
       }
       html += `<tr class="${h.alive ? '' : 'dead'}"><td class="l">${hogLabel(h.id, true)}</td>${cell(h.turns, mx.turns)}${cell(h.dealtEnemy, mx.dealtEnemy)}${cell(h.kills, mx.kills)}<td>${h.waterKills || ''}</td>`
         + `<td>${h.dealtTeam}</td><td>${h.dealtSelf}</td>${cell(h.taken, mx.taken)}<td class="l">${fate}</td><td class="l">${topWeapons(h.weapons, 5)}</td></tr>`;

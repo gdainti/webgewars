@@ -150,9 +150,9 @@ begin
 """),
     ('procedure HedgehogDamaged(Gear: PGear; Attacker: PHedgehog; Damage: Longword; killed: boolean);\nbegin\n',
      'procedure HedgehogDamaged(Gear: PGear; Attacker: PHedgehog; Damage: Longword; killed: boolean);\nbegin\n'
-     '// a death carries how it came: 3 = drowned, with the health the water took; 1 = any other\n'
+     '// a death carries how it came: 3 = drowned, with the health the water took (7 when it was the\n// rising water of Sudden Death, which is nobody\'s doing); 1 = any other\n'
      'if killed and ((Gear^.State and gstDrowning) <> 0) then\n'
-     '    hw_event(3, WebHogId(Gear^.Hedgehog), WebHogId(Attacker), Gear^.Health, 3)\n'
+     '    hw_event(3, WebHogId(Gear^.Hedgehog), WebHogId(Attacker), Gear^.Health, 3 + 4 * ord(bDuringWaterRise))\n'
      'else\n'
      '    hw_event(3, WebHogId(Gear^.Hedgehog), WebHogId(Attacker), Damage, ord(killed));\n'),
     ('procedure Skipped;\nbegin\n', 'procedure Skipped;\nbegin\nhw_event(4, WebHogId(CurrentHedgehog), 0, 0, 0);\n'),

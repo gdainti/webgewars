@@ -29,5 +29,5 @@ console.log(JSON.stringify({
   sameAsFallback: old.every((t, i) => t.placement === turns[i].placement),
   teamTurns: stats.teams.map((t) => `${t.label}:${t.turns}`), winners: stats.winners.map((t) => t.label),
   kills: stats.teams.map((t) => `${t.label}: ${t.kills} kills, ${t.waterKills} by water (${t.drowned} hp), ${t.dealtEnemy} dmg`),
-  deaths: stats.deaths.map((d) => `#${d.turn} ${d.hog}<-${d.killer}${d.drowned ? ` drowned ${d.lost}hp` : ''}`),
+  deaths: stats.deaths.map((d) => `#${d.turn} ${d.hog}<-${d.killer}${d.waterRose ? " water rose" : d.drowned ? ` drowned ${d.lost}hp` : ""}`),
 }));

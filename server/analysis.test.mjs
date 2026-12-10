@@ -27,6 +27,16 @@ test('a drowning is the kill of whoever is on turn, with the health the water to
   assert.deepEqual([v.killed, v.drowned, v.lost, v.killer, v.damage], [true, true, 90, 17, 0]);
 });
 
+test('a hog the rising water of Sudden Death takes is nobody\'s kill', () => {
+  const events = [[1000, EV.turn, 0, 0, 0, 0], [1500, EV.damage, 16, 0, 20, 0], [4000, EV.damage, 16, 0, 1, 7]];
+  const turns = buildTurns(events, info);
+  const st = computeStats(events, turns, info, new Map([[0, 100], [1, 100], [17, 100]]), 9000);
+  assert.deepEqual([st.teams[0].kills, st.teams[0].waterKills, st.teams[0].drowned, st.teams[1].lost], [0, 0, 0, 1]);
+  assert.deepEqual(st.deaths.map((d) => [d.hog, d.killer, d.drowned, d.waterRose]), [[16, -1, true, true]]);
+  assert.equal(st.kills[2][1], 1);   // the row of deaths that were nobody's doing
+  assert.deepEqual([turns[0].victims.get(16).killer, turns[0].victims.get(16).waterRose], [-1, true]);
+});
+
 test('a death from an analysis made before drownings were reported counts as before', () => {
   const events = [[1000, EV.turn, 0, 0, 0, 0], [1500, EV.damage, 16, 0, 100, 0], [1600, EV.damage, 16, 0, 0, 1]];
   const st = computeStats(events, buildTurns(events, info), info, new Map([[0, 100], [1, 100], [17, 100]]), 9000);

@@ -8,8 +8,11 @@ const GF_PLACE_HOG = 0x8000;
 const teamOf = (hogId) => hogId >> 4;
 // in a death event's last number: the hog drowned (analyses of version 2 on; see ANALYSIS_VERSION)
 const DROWNED = 2;
+// …and it was the rising water of Sudden Death that took it: nobody's kill (version 3 on)
+const WATER_ROSE = 4;
 // 2: deaths say whether the hog drowned and how much health the water took
-export const ANALYSIS_VERSION = 2;
+// 3: …and whether it was the rising water of Sudden Death
+export const ANALYSIS_VERSION = 3;
 
 // Turns in which a hog is only put on the map ("Place hedgehogs", or kings in King Mode) are marked
 // `placement` and are not counted: turn.n numbers the turns of the game proper, starting at 1.
@@ -52,6 +55,7 @@ export function buildTurns(events, info) {
           v.killed = true; v.killer = b;
           // drowned: the kill belongs to whoever's turn it is, and c is the health the water took
           if (d & DROWNED) { v.drowned = true; v.lost = c; v.killer = cur.hogs[cur.hogs.length - 1]; }
+          if (d & WATER_ROSE) { v.waterRose = true; v.killer = -1; }
         } else { v.damage += c; if (b >= 0) v.attacker = b; }
         break;
       }
@@ -129,8 +133,9 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
     const tn = turnNow ? turnNow.n : 0;
     // The engine credits a death to whoever damaged the hog last, however long ago. A drowning
     // belongs to the hog whose turn it is: that is who put the victim in the water.
-    const drowned = Boolean(d & DROWNED);
-    const att = (drowned && turnNow && hogs.get(turnNow.hogs[turnNow.hogs.length - 1])) || hogs.get(b) || null;
+    // When the water of Sudden Death rises over a hog, that is nobody's kill.
+    const drowned = Boolean(d & DROWNED), waterRose = Boolean(d & WATER_ROSE);
+    const att = waterRose ? null : (drowned && turnNow && hogs.get(turnNow.hogs[turnNow.hogs.length - 1])) || hogs.get(b) || null;
     const row = att ? att.team : nTeams;
     if (att && c > 0 && !d) {
       const ak = tn + ':' + att.team + ':' + vic.team;
@@ -151,8 +156,8 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
         if (att.team === vic.team) teams[att.team].dealtTeam += c; else teams[att.team].dealtEnemy += c;
       }
     } else if (!vic.death) {
-      vic.death = { tick, turn: tn, killer: att ? att.id : -1, drowned, lost: drowned ? c : 0 };
-      deaths.push({ tick, turn: vic.death.turn, hog: vic.id, killer: vic.death.killer, drowned, lost: vic.death.lost });
+      vic.death = { tick, turn: tn, killer: att ? att.id : -1, drowned, waterRose, lost: drowned ? c : 0 };
+      deaths.push({ tick, turn: vic.death.turn, hog: vic.id, killer: vic.death.killer, drowned, waterRose, lost: vic.death.lost });
       // waterKills: enemies drowned; drowned: the health they still had, which no damage figure holds
       if (drowned && att && att.team !== vic.team) { att.waterKills++; att.drowned += c; teams[att.team].waterKills++; teams[att.team].drowned += c; }
       kills[row][vic.team]++;

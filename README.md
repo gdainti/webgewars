@@ -99,7 +99,8 @@ toggling music starts a new one.
   biggest turn, lead changes, hit rates…), damage and kill tables per team and per hedgehog.
 - Kills: a death is credited to whoever last damaged the victim, or else to the hedgehog whose
   turn it is. A drowning is always the kill of the hedgehog on turn (a team's own hog drowning on
-  its own turn is an own kill), also when the rising water of Sudden Death takes it. Drownings are
+  its own turn is an own kill). A hedgehog the rising water of Sudden Death takes is nobody's
+  kill. Drownings are
   shown as such: “drowned (70 hp)” in the turn list, a Drowned column, and “Health destroyed” —
   damage dealt plus the health of the enemies drowned, which no damage figure holds.
 - Analyses carry a version (`ANALYSIS_VERSION` in `demo/analysis.js`). When the engine starts
