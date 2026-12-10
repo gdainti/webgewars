@@ -164,3 +164,16 @@ test('performance adds the games up per player and keeps the records', () => {
   assert.deepEqual(q.roles.map((r) => [r.role, r.dealt, r.survived]), [['Sniper', 300, 1], ['Soldier', 100, 0]]);
   assert.deepEqual(q.versus, [{ player: 'NotToday', games: 1, dealt: 350, taken: 200, kills: 3, lost: 2 }]);
 });
+
+test('a season counts the games not played yet', () => {
+  const head = 'date,map,gdainti,NotToday,Arond,FreeWind,comment,info,specialists,duration,screens,xx';
+  const empty = ',,,,,,,,,,,';
+  const t = parseTable([head,
+    'Season 1,,2,1,0,0,gdainti,,,,,', '01.01.2026,city,1,,,0,,,,,,', '02.01.2026,city,,1,,0,,,,,,', '03.01.2026,city,1,,,0,,,,,,',
+    'Season 2,,1,0,0,0,,,,,,', '04.01.2026,golf,1,,,0,,,,,,', empty, empty,
+    'Season 3,,0,0,0,0,,,,,,', empty, empty, empty, empty, empty, empty].join('\n'));
+  assert.deepEqual(t.seasons.map((s) => [s.number, s.games.length, s.planned]), [[1, 3, 3], [2, 1, 3], [3, 0, 3]]);
+  const v = seasonsView(t, new Map());
+  assert.deepEqual(v.seasons.map((s) => [s.number, s.over, s.left]).sort((a, b) => a[0] - b[0]), [[1, true, 0], [2, false, 2], [3, false, 3]]);
+  assert.equal(matchDemo(t, { name: '2026-01-04_22-00', theme: 'Golf', script: 'The Specialists', teams: [{ owner: 'gdainti' }, { owner: 'NotToday' }], summary: { winners: [0] } }).plannedInSeason, 3);
+});

@@ -57,11 +57,12 @@ export function parseTable(csv) {
         totals: players.map((_, i) => Number(r[2 + i]) || 0),
         winner: players.find((p) => normName(p) === normName(cell(r, 'comment'))) || null,
         note: cell(r, 'info'),
-        games: [],
+        games: [], slots: 0,
       };
       seasons.push(season);
       continue;
     }
+    if (season) season.slots++;   // a row of the season, played or still empty
     const d = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(first);
     if (!d) continue;
     const wins = players.map((_, i) => (r[2 + i] || '').trim() === '1');
@@ -84,6 +85,16 @@ export function parseTable(csv) {
     }
     games.push(game);
   }
+  // How many games a season is meant to have: the rows the table keeps for it, counting the empty
+  // ones of games not played yet. The last season's rows run to the end of the sheet, so there the
+  // usual length stands in.
+  const counts = new Map();
+  for (const s of seasons.slice(0, -1)) if (s.games.length) counts.set(s.slots, (counts.get(s.slots) || 0) + 1);
+  const usual = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] || 0;
+  seasons.forEach((s, i) => {
+    const rows = i === seasons.length - 1 ? Math.min(s.slots, usual || s.slots) : s.slots;
+    s.planned = Math.max(rows, s.games.length);
+  });
   return games.length ? { players, seasons, games } : null;
 }
 
@@ -146,6 +157,7 @@ function describe(table, g, matchedBy) {
     row: table.games.indexOf(g), matchedBy,
     day: g.day, theme: g.theme, winner: g.winner,
     season: g.season, numberInSeason: g.numberInSeason, gamesInSeason: season ? season.games.length : 0,
+    plannedInSeason: season ? season.planned : 0,
     seasonWinner: season ? season.winner : null, seasonNote: season ? season.note : '',
     standings: g.standings || [],
     comment: g.comment, info: g.info, survivors: g.survivors, duration: g.duration,
@@ -209,7 +221,9 @@ export function seasonsView(table, demoOfRow = new Map()) {
     const sorted = [...wins].sort((a, b) => b - a);
     return {
       number: s.number, winner: s.winner, note: s.note, standings, leadChanges: changes,
-      over: s !== table.seasons[table.seasons.length - 1] && s !== [...table.seasons].reverse().find((x) => x.games.length),
+      over: Boolean(s.winner) || (s.games.length > 0 && s.games.length >= s.planned)
+        || (s !== table.seasons[table.seasons.length - 1] && s !== [...table.seasons].reverse().find((x) => x.games.length)),
+      planned: s.planned, left: Math.max(0, s.planned - s.games.length),
       untracked: s.games.length ? 0 : wins.reduce((a, b) => a + b, 0),
       margin: sorted.length > 1 ? sorted[0] - sorted[1] : 0,
       games: s.games.map((g) => ({

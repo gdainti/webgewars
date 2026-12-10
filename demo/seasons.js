@@ -59,11 +59,25 @@ function insights(v) {
   return out;
 }
 
+// a season still being played: how many of its games are left, and what the leaders need
+const toPlay = (s) => (!s.over && s.left > 0 && s.games.length ? s.left : 0);
+const gamesOf = (s) => (toPlay(s) ? `${s.games.length} of ${s.planned} games · ${s.left} to play` : plural(s.games.length || s.untracked, 'game'));
+function outlook(s) {
+  const left = toPlay(s);
+  if (!left) return '';
+  const wins = s.standings.map((x) => x.wins).sort((a, b) => b - a);
+  const top = wins[0] || 0, lead = s.standings.filter((x) => x.wins === top).map((x) => x.player);
+  const rival = lead.length > 1 ? top : wins[1] || 0;
+  if (top - rival > left) return `${plural(left, 'game')} still to play, but ${esc(lead[0])} can no longer be caught.`;
+  const need = Math.floor((rival + left - top) / 2) + 1;
+  return `${plural(left, 'game')} still to play: ${need > left ? 'it can go to the last game' : `${plural(need, 'more win')} would put ${lead.map(esc).join(' or ')} out of reach`}.`;
+}
+
 function seasonBlock(v, s, open) {
   const lead = s.standings.filter((x) => x.place === 1).map((x) => x.player);
   const state = s.winner ? `won by <b>${esc(s.winner)}</b>` : s.over && lead.length > 1 ? 'shared' : !s.games.length && !s.untracked ? 'not started' : lead.length === 1 ? `${esc(lead[0])} leads` : 'level at the top';
   const score = s.standings.map((x) => `${esc(x.player)} ${x.wins}`).join(' · ');
-  let html = `<details class="season"${open ? ' open' : ''}><summary><b>Season ${s.number}</b> <span class="dim">${plural(s.games.length || s.untracked, 'game')} · ${state}</span><span class="score">${score}</span><a class="recap" href="#season=${s.number}" data-season="${s.number}">Recap →</a></summary>`;
+  let html = `<details class="season"${open ? ' open' : ''}><summary><b>Season ${s.number}</b> <span class="dim">${gamesOf(s)} · ${state}</span><span class="score">${score}</span><a class="recap" href="#season=${s.number}" data-season="${s.number}">Recap →</a></summary>`;
   if (s.note) html += `<details class="comments"><summary>💬 Season note</summary><p class="quote">${esc(s.note).replace(/\n/g, '<br>')}</p></details>`;
   if (!s.games.length && s.untracked) html += '<p class="dim">Only the totals of this season were kept.</p>';
   if (s.games.length) {
@@ -291,7 +305,7 @@ export function renderSeasonRecap(v, number) {
   const timed = s.games.filter((g) => g.minutes != null);
 
   let head = `<p class="big">${s.winner ? `🏆 ${pl(s.winner)} won the season` : s.over && lead.length > 1 ? `Shared by ${lead.map((x) => pl(x.player)).join(' and ')}` : lead.length === 1 ? `${pl(lead[0].player)} leads` : 'Level at the top'}</p>`;
-  head += `<p class="dim">${plural(s.games.length || s.untracked, 'game')}${s.games.length ? ` · ${day(s.games[0].day)} – ${day(s.games[s.games.length - 1].day)}` : ''}${timed.length ? ` · ${Math.round(timed.reduce((a, g) => a + g.minutes, 0) / timed.length)} min a game` : ''}</p>`;
+  head += `<p class="dim">${gamesOf(s)}${s.games.length ? ` · ${day(s.games[0].day)} – ${day(s.games[s.games.length - 1].day)}` : ''}${timed.length ? ` · ${Math.round(timed.reduce((a, g) => a + g.minutes, 0) / timed.length)} min a game` : ''}</p>`;
   head += tbl('<th class="l">Place</th><th class="l">Player</th><th>Wins</th><th>Share</th>', s.standings.map((x) => `<tr><td class="l">${x.place}</td><td class="l">${pl(x.player)}</td><td${x.place === 1 ? ' class="best"' : ''}>${x.wins}</td><td>${total ? pct(x.wins / total) : '–'}</td></tr>`));
   if (s.note) head += `<details class="comments"><summary>💬 Season note</summary><p class="quote">${esc(s.note).replace(/\n/g, '<br>')}</p></details>`;
   cards.push(card(`Season ${s.number}`, head));
@@ -315,11 +329,13 @@ export function renderSeasonRecap(v, number) {
         const was = leader; leader = '';
         story.push(`Game ${g.n} (${theme(g.theme)}) brought ${ahead.map(esc).join(' and ')} level, ending ${esc(was)}'s lead.`);
       }
-      const left = s.games.length - 1 - k, second = [...run].sort((a, b) => b - a)[1] || 0;
-      if (decidedAt == null && s.over && ahead.length === 1 && max - second > left) decidedAt = g.n;
+      const left = (toPlay(s) ? s.planned : s.games.length) - 1 - k, second = [...run].sort((a, b) => b - a)[1] || 0;
+      if (decidedAt == null && (s.over || toPlay(s)) && ahead.length === 1 && max - second > left) decidedAt = g.n;
     });
     if (streak.n > 1) story.push(`Longest run: ${pl(streak.player)}, ${streak.n} wins in a row.`);
-    if (decidedAt != null) story.push(decidedAt === s.games.length ? 'The season was decided in its last game.' : `The season was decided after game ${decidedAt}, with ${plural(s.games.length - decidedAt, 'game')} to spare.`);
+    const length = toPlay(s) ? s.planned : s.games.length;
+    if (decidedAt != null) story.push(decidedAt === length ? 'The season was decided in its last game.' : `The season was decided after game ${decidedAt}, with ${plural(length - decidedAt, 'game')} to spare.`);
+    else if (outlook(s)) story.push(outlook(s));
     const none = s.games.filter((g) => !g.winner).length;
     if (none) story.push(`${plural(none, 'game')} ended without a winner.`);
     const surv = new Map();

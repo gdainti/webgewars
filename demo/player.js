@@ -918,7 +918,7 @@ function renderGames() {
     if (!headed) return '<div class="seasonhead"><b>Not in the games table</b></div>';
     const s = S.seasons && S.seasons.seasons.find((x) => x.number === headed);
     const here = games.filter((x) => seasonOf(x) === headed).length;
-    return `<div class="seasonhead"><b>Season ${headed}</b><span class="dim">${here}${s ? ` of ${s.games.length}` : ''} games here</span>`
+    return `<div class="seasonhead"><b>Season ${headed}</b><span class="dim">${here}${s ? ` of ${s.games.length}` : ''} games here${s && !s.over && s.left ? ` · ${s.left} still to play` : ''}</span>`
       + (s ? `<span class="dim score">${s.standings.map((x) => `${esc(x.player)} ${x.wins}`).join(' · ')}</span>` : '') + '</div>';
   };
   el.games.innerHTML = games.map((g) => {
@@ -1292,7 +1292,7 @@ function tableCard(t) {
   const text = (s) => esc(s).replace(/\n/g, '<br>');
   let html = '<h3>From the games table</h3>';
   if (t.season) {
-    html += `<p class="big">Season ${t.season} · game ${t.numberInSeason} of ${t.gamesInSeason}</p>`;
+    html += `<p class="big">Season ${t.season} · game ${t.numberInSeason} of ${Math.max(t.plannedInSeason || 0, t.gamesInSeason)}</p>`;
     if (t.seasonWinner) html += `<p class="dim">The season went to ${esc(t.seasonWinner)}.</p>`;
     if (t.standings.length) html += '<p><b>Season after this game:</b> ' + t.standings.map((s) => `${s.place}. ${esc(s.player)} <span class="dim">${s.wins} ${s.wins === 1 ? 'win' : 'wins'}</span>`).join(' &nbsp; ') + '</p>';
   }
