@@ -24,7 +24,7 @@ export function createEvents({ notify, demoName }) {
       const m = batch.metas;
       if (m.length === 1) {
         const d = m[0];
-        notify(`📼 Demo added by ${who(visitor)}: ${d.name}\n${d.script || 'Normal game'} · ${d.map || d.theme || '?'} · ${d.teams.map((t) => t.name).join(' vs ')}`);
+        notify(`📼 Demo added by ${who(visitor)}: ${d.name}\n${d.script || 'Normal game'} · ${d.map || d.theme || '?'} · ${d.teams.map((t) => t.owner || t.name).join(' vs ')}`);
       } else {
         notify(`📼 ${m.length} demos added by ${who(visitor)}`);
       }

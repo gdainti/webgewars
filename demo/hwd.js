@@ -42,7 +42,16 @@ export function parseDemo(bytes) {
     }
   }
   applySpecialistRoles(info);
+  playerLabels(info.teams).forEach((label, i) => { info.teams[i].label = label; });
   return info;
+}
+
+// What to call each team on the page: the player who owns it, which is how people know each other.
+// The team's own name is used when the owner is not recorded, or when one player owns several teams.
+export function playerLabels(teams) {
+  const count = new Map();
+  for (const t of teams) if (t.owner) count.set(t.owner, (count.get(t.owner) || 0) + 1);
+  return teams.map((t) => (t.owner && count.get(t.owner) === 1 ? t.owner : t.name));
 }
 
 // The Specialists gives every hog a role by its position in the team (script parameter t=…, or t1=… per team)

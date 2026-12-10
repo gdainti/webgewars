@@ -4,7 +4,7 @@
 //   HW_Frame(ms)    advance the game by ms and draw
 //   HW_Advance(ms)  advance without drawing (used for seeking)
 // The engine cannot run backwards. Seeking back starts a fresh engine instance and fast-forwards it.
-import { parseDemo, hogById } from './hwd.js';
+import { parseDemo, hogById, playerLabels } from './hwd.js';
 import { buildTurns, computeStats } from './analysis.js';
 import { ammoName } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
@@ -59,9 +59,10 @@ const dot = (color) => `<span class="dot" style="background:${esc(color)}"></spa
 function hogLabel(id, withTeam = false) {
   const h = hogById(S.info, id);
   if (!h) return '<span class="dim">nobody</span>';
-  return `<span class="tname"${h.hog.realName ? ` title="${esc(h.hog.realName)}"` : ''}>${dot(h.team.color)}<span>${esc(h.hog.name)}${withTeam ? ` <span class="dim">(${esc(h.team.name)})</span>` : ''}</span></span>`;
+  return `<span class="tname"${h.hog.realName ? ` title="${esc(h.hog.realName)}"` : ''}>${dot(h.team.color)}<span>${esc(h.hog.name)}${withTeam ? ` <span class="dim">(${esc(h.team.label)})</span>` : ''}</span></span>`;
 }
-const teamLabel = (t) => `<span class="tname">${dot(t.color)}<span>${esc(t.name)}${t.owner ? ` <span class="dim">· ${esc(t.owner)}</span>` : ''}</span></span>`;
+// players are shown by their own name; the team's name is the smaller part
+const teamLabel = (t) => `<span class="tname">${dot(t.color)}<span>${esc(t.label)}${t.label !== t.name ? ` <span class="dim">· ${esc(t.name)}</span>` : ''}</span></span>`;
 function setStatus(msg, isError = false) { el.status.textContent = msg || ''; el.status.classList.toggle('err', !!isError); }
 function overlay(msg) { el.overlay.hidden = !msg; el.overlay.textContent = msg || ''; }
 const ticksNow = () => (S.M ? S.M._hwengine_HW_GameTicks() : 0);
@@ -449,7 +450,7 @@ function renderGameInfo(fileName) {
   const parts = [`<span>${esc(fileName)}</span>`];
   parts.push(`<span class="chip">${esc(i.script || 'Normal game')}</span>`);
   parts.push(`<span class="chip">${esc(i.map || i.theme || 'random map')}</span>`);
-  for (const t of i.teams) parts.push(`<span class="chip">${dot(t.color)}${esc(t.name)}${t.owner ? ` <span class="dim">· ${esc(t.owner)}</span>` : ''}</span>`);
+  for (const t of i.teams) parts.push(`<span class="chip" title="${esc(t.name)}">${dot(t.color)}${esc(t.label)}${t.label !== t.name ? ` <span class="dim">· ${esc(t.name)}</span>` : ''}</span>`);
   el.gameinfo.innerHTML = parts.join('');
 }
 
@@ -467,9 +468,10 @@ function renderGames() {
     const state = g.error ? '<span class="bad">analysis failed</span>'
       : sm ? `${fmt(sm.duration)} · ${sm.turns} turns${sm.finished === false ? ' · not finished' : ''}`
       : g.id === Q.current ? `analyzing… ${Q.progress ? fmt(Q.progress) : ''}` : 'waiting for analysis';
+    const labels = playerLabels(g.teams);
     const teams = g.teams.map((t, i) => {
       const won = sm && sm.winners.includes(i);
-      return `<span class="gteam${won ? ' won' : ''}">${dot(t.color)}${esc(t.name)}${won ? ' ★' : ''}</span>`;
+      return `<span class="gteam${won ? ' won' : ''}" title="${esc(t.name)}">${dot(t.color)}${esc(labels[i])}${won ? ' ★' : ''}</span>`;
     }).join('');
     return `<div class="game${S.game === g ? ' current' : ''}" data-id="${esc(g.id)}">`
       + (g.thumb ? `<img class="thumb" src="${esc(g.thumb)}" alt="Map shape">` : '<div class="thumb"></div>')
@@ -639,7 +641,7 @@ function renderTurns() {
   S.turns.forEach((t, i) => {
     const h = hogById(S.info, t.hog);
     const color = h ? h.team.color : '#888';
-    const who = h ? `<b>${esc(h.hog.name)}</b> <span class="dim">${esc(h.team.name)}</span>` : 'unknown';
+    const who = h ? `<b>${esc(h.hog.name)}</b> <span class="dim" title="${esc(h.team.name)}">${esc(h.team.label)}</span>` : 'unknown';
     let html = `<div class="turn" data-i="${i}" data-tick="${t.tick}"><div class="top"><span class="n">#${t.n}</span>${dot(color)}`
       + `<span class="who">${who}</span><span class="wind">${windText(t.wind)}</span><span class="at">${fmt(t.tick)}</span></div>`;
     const extra = t.hogs.slice(1).map((id) => hogById(S.info, id)).filter(Boolean);
@@ -667,7 +669,7 @@ function renderTurns() {
   });
   if (S.stats) {
     const w = S.stats.winners;
-    out.push(`<div class="marker end">${w.length === 1 ? 'Winner: ' + esc(w[0].name) : w.length ? 'Game ended — still alive: ' + w.map((x) => esc(x.name)).join(', ') : 'Draw'} · ${fmt(S.total)}</div>`);
+    out.push(`<div class="marker end">${w.length === 1 ? 'Winner: ' + esc(w[0].label) : w.length ? 'Game ended — still alive: ' + w.map((x) => esc(x.label)).join(', ') : 'Draw'} · ${fmt(S.total)}</div>`);
   }
   el.turns.innerHTML = out.join('');
   el.turncount.textContent = `(${S.turns.length})`;
@@ -729,11 +731,11 @@ function renderStats() {
   {
     const n = st.teams.length;
     const matrix = (title, m, note) => {
-      let html = `<h3>${title}</h3><div class="scroll"><table><tr><th class="l">↓ attacker · victim →</th>${st.teams.map((t) => `<th title="${esc(t.name)}">${dot(t.color)} ${esc(t.name.length > 9 ? t.name.slice(0, 8) + '…' : t.name)}</th>`).join('')}</tr>`;
+      let html = `<h3>${title}</h3><div class="scroll"><table><tr><th class="l">↓ attacker · victim →</th>${st.teams.map((t) => `<th title="${esc(t.name)}">${dot(t.color)} ${esc(t.label.length > 9 ? t.label.slice(0, 8) + '…' : t.label)}</th>`).join('')}</tr>`;
       const max = Math.max(0, ...m.slice(0, n).flatMap((row, a) => row.filter((_, v) => v !== a)));
       for (let a = 0; a <= n; a++) {
         if (a === n && !m[n].some((x) => x)) continue;
-        html += `<tr><td class="l">${a < n ? `<span class="tname">${dot(st.teams[a].color)}${esc(st.teams[a].name)}</span>` : '<span class="dim">nobody (falls, water, mines…)</span>'}</td>`
+        html += `<tr><td class="l">${a < n ? `<span class="tname" title="${esc(st.teams[a].name)}">${dot(st.teams[a].color)}${esc(st.teams[a].label)}</span>` : '<span class="dim">nobody (falls, water, mines…)</span>'}</td>`
           + m[a].map((x, v) => `<td${a < n && a !== v && x === max && max > 0 ? ' class="best"' : ''}${a === v ? ' style="opacity:.6"' : ''}>${x || '<span class="dim">·</span>'}</td>`).join('') + '</tr>';
       }
       return html + `</table></div><p class="dim">${note}</p>`;

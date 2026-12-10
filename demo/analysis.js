@@ -75,7 +75,7 @@ export function computeStats(events, turns, info, finalHealth, totalTicks) {
                    kills: 0, teamKills: 0, death: null, deaths: [], revived: 0, health: hp, alive: hp >= 0, weapons: new Map() });
   }));
   const teams = info.teams.map((team, t) => ({
-    index: t, name: team.name, owner: team.owner, color: team.color,
+    index: t, name: team.name, label: team.label || team.name, owner: team.owner, color: team.color,
     turns: 0, skips: 0, dealtEnemy: 0, dealtTeam: 0, taken: 0, kills: 0, teamKills: 0, lost: 0,
     weapons: new Map(), bestTurn: null, eliminated: null, alive: 0, health: 0,
   }));
