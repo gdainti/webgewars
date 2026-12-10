@@ -135,6 +135,13 @@ are downloaded once and kept in the browser's Cache Storage under their content 
 ETag. A later visit only asks for the hash; a new download happens when a pack's content changes, not on every
 deployment.
 
+Links: the address follows the open game (`#g=<first digits of its id>`), and “🔗 link” copies one that also holds the
+moment (`&t=<seconds>`); `#seasons` opens the seasons view.
+
+Deleting: with `ADMIN_TOKEN` set on the server, a browser marked `localStorage.admin = 'true'` shows a ✕ on each game.
+The first delete asks for the token and keeps it in local storage; the server checks it on every delete. A deleted
+game goes with its analysis and media and is not accepted again.
+
 Games table (optional): `STATS_SPREADSHEET_URL` in `.env` is the link of a Google spreadsheet readable by link, with
 the group's seasons and games (`server/sheet.mjs` describes the layout). The server reads it every 10 minutes and
 matches each stored demo to its row: The Specialists, the same theme, the same evening (a game that ends after

@@ -254,7 +254,7 @@ function updateUI() {
 }
 
 function setControls(enabled) {
-  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera, el.shot, el.rec, el.recturn]) b.disabled = !enabled;
+  for (const b of [el.play, el.restart, el.back, el.fwd, el.prev, el.next, el.camera, el.shot, el.rec, el.recturn, $('share')]) b.disabled = !enabled;
 }
 setControls(false);
 
@@ -681,6 +681,7 @@ async function openGame(game) {
     el.drop.style.display = 'none';
     setStatus('');
     S.game = game; S.demo = bytes; S.info = info;
+    noteGameInAddress(game);
     S.turns = []; S.stats = null; S.total = 0; S.currentTurn = -1; S.paused = false;
     el.seek.disabled = true; el.marks.innerHTML = '';
     el.turncount.textContent = ''; el.stats.innerHTML = '';
@@ -847,8 +848,55 @@ function renderGames() {
       + `<div class="meta"><div class="date">${esc(dateFmt.format(new Date(g.date)))}</div>`
       + `<div class="tags"><span class="chip">${esc(g.script || 'Normal game')}</span>${mapChips(g)}${g.table && g.table.season ? `<span class="chip season" title="From the games table">Season ${g.table.season} · game ${g.table.numberInSeason}</span>` : ''}</div>`
       + `<div class="gteams">${teams}</div><div class="dim small" data-state>${state}</div></div>`
+      + (isAdmin() ? '<button class="del" title="Delete this game for everyone">✕</button>' : '')
       + `</div>`;
   }).join('');
+}
+
+// ---- links: #g=<game id, 12+ hex digits>&t=<seconds> opens a game at a moment; #seasons opens the seasons view
+function linkTo(game, tick) {
+  const u = new URL(location.href);
+  u.hash = `g=${game.id.slice(0, 16)}${tick > 0 ? `&t=${Math.floor(tick / 1000)}` : ''}`;
+  return u.href;
+}
+$('share').onclick = async () => {
+  if (!S.game) return;
+  const link = linkTo(S.game, ticksNow());
+  try { await navigator.clipboard.writeText(link); setStatus(`Link to ${fmt(ticksNow())} of this game copied.`); }
+  catch (e) { prompt('Copy this link:', link); }
+};
+// the address follows the open game, so the address bar can be copied as well
+function noteGameInAddress(game) { try { history.replaceState(null, '', '#g=' + game.id.slice(0, 16)); } catch (e) { /* not allowed here */ } }
+async function followLink() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (location.hash === '#seasons') { showSeasons(true); return true; }
+  const id = h.get('g');
+  if (!id || !/^[0-9a-f]{12,64}$/.test(id)) return false;
+  const game = S.games.find((g) => g.id.startsWith(id));
+  if (!game) { setStatus('The game this link points to is not in the library (any more).', true); return false; }
+  const t = Number(h.get('t'));
+  await openGame(game);
+  if (S.game === game && S.M && Number.isFinite(t) && t > 0) { S.paused = true; seek(t * 1000); }
+  return true;
+}
+addEventListener('hashchange', () => { if (!S.game || !location.hash.includes(S.game.id.slice(0, 16))) followLink(); });
+
+// The owner's browser (localStorage admin = true) can delete a game. The server checks a token,
+// asked for once and kept in local storage; being marked admin alone deletes nothing.
+async function deleteFromLibrary(game) {
+  if (!confirm(`Delete the game of ${dateFmt.format(new Date(game.date))} for everyone?\nIts screenshots and videos go too, and the file will not be accepted again.`)) return;
+  let token = localStorage.getItem('admin-token');
+  if (!token) { token = (prompt('Admin token (ADMIN_TOKEN on the server):') || '').trim(); if (!token) return; }
+  try {
+    await api(`demos/${game.id}`, { method: 'DELETE', headers: { 'X-Admin-Token': token } });
+    localStorage.setItem('admin-token', token);
+    S.games = S.games.filter((g) => g !== game);
+    setStatus('Game deleted.');
+    renderGames(); renderShots(); loadSeasons();
+  } catch (e) {
+    if (/token/.test(e.message)) localStorage.removeItem('admin-token');
+    setStatus(`Could not delete the game: ${e.message}`, true);
+  }
 }
 
 el.games.addEventListener('click', async (e) => {
@@ -856,6 +904,7 @@ el.games.addEventListener('click', async (e) => {
   if (!row) return;
   const game = S.games.find((g) => g.id === row.dataset.id);
   if (!game) return;
+  if (e.target.closest('.del')) return deleteFromLibrary(game);
   openGame(game);
 });
 
@@ -989,6 +1038,7 @@ async function loadLibrary() {
     loadAllMedia();
   } catch (e) { console.error(e); setStatus(`Could not load the list of games: ${e.message}`, true); }
   renderGames();
+  followLink();
   // games an earlier version of this page kept in the browser move to the server once
   try {
     for (const old of await listGames()) {
