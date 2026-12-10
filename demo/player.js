@@ -25,7 +25,7 @@ const S = {
   packs: {},           // loaded data packs by name: { index, blob }
   volume: +(localStorage.getItem('hw-volume') ?? 60),
   music: localStorage.getItem('hw-music') !== '0',
-  teamTags: localStorage.getItem('hw-teamtags') !== '0',
+  teamTags: localStorage.getItem('hw-teamtags') === '1',   // off unless switched on
   follow: true,        // camera mode: the engine follows the action, or the camera stays where the viewer put it
   games: [],           // library records: the server's facts, plus bytes and analysis once loaded
   game: null,          // the open library record
