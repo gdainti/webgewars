@@ -292,7 +292,15 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     const full = path.join(ROOT, p);
     if (!full.startsWith(ROOT + path.sep)) return json(res, 400, { error: 'bad path' });
     const ext = path.extname(full);
-    return sendFile(req, res, full, { type: MIME[ext] || 'application/octet-stream', compress: COMPRESSIBLE.has(ext) });
+    // The game data and the engine are large and change rarely, but their file dates change with every
+    // deployment. Their ETag is a hash of the content, so a browser keeps its copy across deployments;
+    // asked for with ?v=<that hash>, the answer may be kept for good.
+    let etag, immutable = false;
+    if (p.startsWith('/demo/data/') || p.startsWith('/demo/engine/')) {
+      etag = await contentTag(full);
+      immutable = !!etag && url.searchParams.get('v') === etag.slice(1, -1);
+    }
+    return sendFile(req, res, full, { type: MIME[ext] || 'application/octet-stream', compress: COMPRESSIBLE.has(ext), etag, immutable });
   }
 
   const server = http.createServer((req, res) => {
@@ -419,11 +427,27 @@ async function writeAtomic(target, data) {
 }
 
 // Files are revalidated on every load (ETag), so a deploy shows up at once and unchanged blobs cost one 304.
-async function sendFile(req, res, full, { type, compress = false, immutable = false, ranges = false }) {
+// '"<sha-256, 32 hex digits>"' of a file, worked out once per file state; null if it cannot be read
+const contentTags = new Map();
+async function contentTag(full) {
+  let st;
+  try { st = await fsp.stat(full); } catch { return null; }
+  if (!st.isFile()) return null;
+  const state = `${st.size}-${st.mtimeMs}`;
+  const known = contentTags.get(full);
+  if (known && known.state === state) return known.tag;
+  const hash = crypto.createHash('sha256');
+  try { for await (const chunk of fs.createReadStream(full)) hash.update(chunk); } catch { return null; }
+  const tag = `"${hash.digest('hex').slice(0, 32)}"`;
+  contentTags.set(full, { state, tag });
+  return tag;
+}
+
+async function sendFile(req, res, full, { type, compress = false, immutable = false, ranges = false, etag: givenTag = null }) {
   let st;
   try { st = await fsp.stat(full); } catch { return json(res, 404, { error: 'not found' }); }
   if (!st.isFile()) return json(res, 404, { error: 'not found' });
-  const etag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+  const etag = givenTag || `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
   const headers = { 'Content-Type': type, ETag: etag, 'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache' };
   if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
   if (ranges) {

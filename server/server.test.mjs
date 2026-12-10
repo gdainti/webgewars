@@ -179,3 +179,18 @@ test('a quiet upload is stored without a message to the events chat', async () =
     assert.deepEqual(s.sent, []);
   } finally { await s.close(); }
 });
+
+test('game data keeps its tag across deployments and may be cached for good by that tag', async () => {
+  const s = await start();
+  try {
+    const url = `${s.base}/demo/engine/package.json`;
+    const head = await fetch(url, { method: 'HEAD' });
+    const tag = head.headers.get('etag');
+    assert.match(tag, /^"[0-9a-f]{32}"$/);
+    assert.equal(head.headers.get('cache-control'), 'no-cache');
+    assert.equal((await fetch(url, { headers: { 'If-None-Match': tag } })).status, 304);
+    const kept = await fetch(`${url}?v=${tag.slice(1, -1)}`);
+    assert.match(kept.headers.get('cache-control'), /immutable/);
+    assert.equal((await fetch(`${url}?v=other`)).headers.get('cache-control'), 'no-cache');
+  } finally { await s.close(); }
+});

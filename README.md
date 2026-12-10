@@ -130,6 +130,11 @@ Not kept at all: a game of under 5 minutes that nobody won (a false start, a gam
 a small file the engine cannot replay. The server drops such a demo with its media as soon as it is analyzed, and
 remembers it in `data/rejected.json` so the same file is not stored again.
 
+Game data in the browser: the data packs (`demo/data/*.bin`, about 74 MB of graphics, 20 MB of sounds, 85 MB of music)
+are downloaded once and kept in the browser's Cache Storage under their content hash, which the server sends as the
+ETag. A later visit only asks for the hash; a new download happens when a pack's content changes, not on every
+deployment.
+
 Games table (optional): `STATS_SPREADSHEET_URL` in `.env` is the link of a Google spreadsheet readable by link, with
 the group's seasons and games (`server/sheet.mjs` describes the layout). The server reads it every 10 minutes and
 matches each stored demo to its row: The Specialists, the same theme, the same evening (a game that ends after
