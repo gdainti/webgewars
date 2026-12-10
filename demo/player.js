@@ -101,8 +101,12 @@ async function boot(target = 0) {
   const gen = ++S.gen;
   S.booting = true; S.over = false; S.seekTarget = null; S.acc = 0;
   teardown();
-  overlay(target > 0 ? `Rewinding to ${fmt(target)}…` : 'Starting engine…');
   try {
+    // a click on a turn or the timeline can arrive while the game data is still being downloaded:
+    // the engine must not start without it
+    await ensurePacks();
+    if (gen !== S.gen) return;
+    overlay(target > 0 ? `Rewinding to ${fmt(target)}…` : 'Starting engine…');
     const canvas = document.createElement('canvas');
     canvas.id = 'canvas'; canvas.width = W; canvas.height = H;
     // the engine would grab the mouse (pointer lock) to move its camera; the camera follows the action on its own
@@ -206,6 +210,8 @@ function seek(t) {
   if (S.total) t = Math.min(t, S.total);
   const cur = ticksNow();
   const M = S.M, from = M && S.kf && S.kf.best(t);
+  // asked for while the game data is still coming down: the game starts there once it has arrived
+  if (!M && !S.packs.hwdata) { S.wanted = t; return; }
   if (!M || !from) return boot(t);
   if (t === cur && !S.over) return;
   // going back, or far enough ahead that a stored keyframe is closer than where the game is now
@@ -571,12 +577,15 @@ el.music.onchange = async () => {
   try { await ensurePacks(); boot(at); } catch (e) { setStatus(String(e.message || e), true); }
 };
 
+const loadingPack = {};
 async function ensurePacks() {
   const need = ['hwdata', 'hwsounds'].concat(S.music ? ['hwmusic'] : []);
   for (const name of need) {
     if (S.packs[name]) continue;
     overlay(name === 'hwdata' ? 'Loading game data…' : name === 'hwsounds' ? 'Loading sounds…' : 'Loading music…');
-    S.packs[name] = await hwLoadData('demo/', name);
+    // one download however many callers wait for it
+    loadingPack[name] ??= hwLoadData('demo/', name).finally(() => { delete loadingPack[name]; });
+    S.packs[name] = await loadingPack[name];
   }
 }
 
@@ -771,10 +780,11 @@ async function openGame(game) {
       el.turns.innerHTML = game.error ? analysisError(game) : '<p class="dim pad">Analyzing the game…</p>';
       pump();
     }
+    S.wanted = 0;
     await ensurePacks();
     if (S.game !== game) return;
     setControls(true);
-    await boot(0);
+    await boot(S.wanted || 0);
     if (S.game === game && !S.reported.has(game.id)) { S.reported.add(game.id); report({ type: 'playing', demo: game.id }); }
   } catch (e) {
     overlay('');
