@@ -859,7 +859,16 @@ function makeThumb(preview) {
 // ---------------------------------------------------------------- analysis (headless pass in a worker)
 
 // One game at a time; the open game jumps the queue. The worker is replaced now and then to release memory.
-const Q = { worker: null, jobs: 0, current: null, progress: 0 };
+const Q = { worker: null, jobs: 0, current: null, progress: 0, watchdog: 0 };
+
+// A demo the engine cannot handle may hang it instead of failing. If the worker stays silent for
+// too long the job is given up as failed, so the games behind it in the queue are not held up.
+const SILENCE_MS = { start: 180_000, running: 60_000 };   // the start includes fetching the game data
+function watch(ms) {
+  clearTimeout(Q.watchdog);
+  const id = Q.current;
+  Q.watchdog = setTimeout(() => { if (Q.current === id && id) finishJob({ error: 'the engine stopped responding' }); }, ms);
+}
 
 function pump() {
   if (Q.current) return;
@@ -874,6 +883,7 @@ function pump() {
     Q.worker.onerror = (e) => finishJob({ error: e.message || 'worker failed' });
   }
   Q.current = game.id; Q.progress = 0; Q.jobs++;
+  watch(SILENCE_MS.start);
   const worker = Q.worker;
   renderGames();
   loadBytes(game).then((bytes) => {
@@ -886,6 +896,7 @@ function onWorkerMessage(e) {
   const m = e.data;
   if (m.id !== Q.current) return;
   if (m.progress != null) {
+    watch(SILENCE_MS.running);
     Q.progress = m.progress;
     const label = `analyzing… ${fmt(m.progress)}`;
     const row = [...el.games.querySelectorAll('.game')].find((r) => r.dataset.id === m.id);
@@ -899,6 +910,7 @@ function onWorkerMessage(e) {
 async function finishJob(m) {
   const game = S.games.find((g) => g.id === Q.current);
   Q.current = null;
+  clearTimeout(Q.watchdog);
   if (game) {
     let payload;
     if (m.error) {
