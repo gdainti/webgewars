@@ -28,6 +28,7 @@ import { parseDemo } from '../demo/hwd.js';
 import { notifierFromEnv } from './notifier.mjs';
 import { createEvents } from './events.mjs';
 import { createTableSource, matchDemos, seasonsView } from './sheet.mjs';
+import { digest, performance } from './digest.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -70,6 +71,19 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   const saveMeta = (meta) => writeAtomic(file(meta.id, 'meta.json'), JSON.stringify(meta));
   // what a client gets: the stored facts plus the game's row of the games table, when there is one
   const publicMeta = async (m) => ({ ...m, table: matchDemos(await table.get(), demos.values()).get(m.id) ?? null });
+
+  // a game's digest is worked out once and kept while the server runs; a failed attempt is not retried
+  const digests = new Map();
+  async function digestOf(meta) {
+    if (!meta || !meta.analyzed) return null;
+    if (!digests.has(meta.id)) {
+      let d = null;
+      try { d = digest(new Uint8Array(await fsp.readFile(file(meta.id, 'hwd'))), JSON.parse(await fsp.readFile(file(meta.id, 'analysis.json'), 'utf8'))); }
+      catch (e) { log(`[digest] ${meta.id.slice(0, 12)}: ${e.message}`); }
+      digests.set(meta.id, d);
+    }
+    return digests.get(meta.id);
+  }
 
   const events = createEvents({ notify, demoName: (id) => demos.get(id)?.name ?? null });
   const limits = { upload: rateLimiter(400, 10 * 60_000), shots: rateLimiter(120, 10 * 60_000), videos: rateLimiter(20, 10 * 60_000), analysis: rateLimiter(400, 10 * 60_000), events: rateLimiter(120, 10 * 60_000) };
@@ -215,7 +229,16 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     if (url.pathname === '/api/seasons' && req.method === 'GET') {
       const t = await table.get();
       const rows = new Map([...matchDemos(t, demos.values())].map(([id, m]) => [m.row, id]));
-      return json(res, 200, seasonsView(t, rows));
+      const view = seasonsView(t, rows);
+      if (view) {
+        // the numbers of the table's games whose demo is stored and analyzed
+        const played = [];
+        for (const [id, m] of matchDemos(t, demos.values())) played.push({ id, day: m.day, theme: m.theme, season: m.season, digest: await digestOf(demos.get(id)) });
+        view.performance = performance(played, view.players);
+        const latest = [...view.seasons].reverse().find((x) => x.games.length);
+        view.seasonPerformance = latest ? { season: latest.number, ...performance(played.filter((g) => g.season === latest.number), view.players) } : null;
+      }
+      return json(res, 200, view);
     }
     if (url.pathname === '/healthz') return json(res, 200, { ok: true, demos: demos.size });
     if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);

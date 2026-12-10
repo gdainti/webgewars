@@ -1,6 +1,7 @@
 // The Seasons view: the group's games table as seasons, standings, all-time numbers and records.
 // Data: GET api/seasons (server/sheet.mjs, seasonsView). Pure rendering; the page wires the clicks.
 import { themeLabel } from './themes.js';
+import { ammoName } from './ammo.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -82,6 +83,67 @@ function seasonBlock(v, s, open) {
   return html + '</details>';
 }
 
+const mmss = (ticks) => { const s = Math.round(ticks / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+// a link that opens the game, at a moment of it when the record has one
+const watch = (r, text) => `<a href="#" data-demo="${esc(r.demo)}"${r.tick != null ? ` data-tick="${r.tick}"` : ''} title="Watch">${text} ▶</a>`;
+const where = (r) => `${theme(r.theme)}, ${day(r.day)}`;
+
+/** what the stored demos say: each player's numbers per game, and the records */
+function performanceCards(perf, title, note) {
+  if (!perf || !perf.games) return [];
+  const P = perf.players;
+  const col = (label, hint, value, show = (x) => x, lower = false) => {
+    const vals = P.map(value), bestV = lower ? Math.min(...vals) : Math.max(...vals);
+    return { label, hint, cells: vals.map((x) => `<td${x === bestV && P.length > 1 && vals.some((y) => y !== x) ? ' class="best"' : ''}>${show(x)}</td>`) };
+  };
+  const one = (x) => x.toFixed(1), whole = (x) => Math.round(x);
+  const cols = [
+    col('Games', 'Games of the table with an analyzed demo here', (p) => p.games),
+    col('Won', '', (p) => p.wins),
+    col('Dmg / game', 'Damage dealt to enemies per game', (p) => p.damagePerGame, whole),
+    col('Dmg / turn', 'Damage dealt to enemies per turn played', (p) => p.damagePerTurn, one),
+    col('Taken / game', 'Damage taken per game', (p) => p.takenPerGame, whole, true),
+    col('Kills / game', '', (p) => p.killsPerGame, one),
+    col('Lost / game', 'Own hogs lost per game (a revived hog that dies again counts again)', (p) => p.lostPerGame, one, true),
+    col('Kills per loss', '', (p) => p.killsPerLoss, (x) => x.toFixed(2)),
+    col('Hit rate', 'Share of turns that hurt an enemy', (p) => p.hitRate, pct),
+    col('In front', 'Average share of a game spent ahead in damage dealt', (p) => p.leadShare, pct),
+    col('Top damage', 'Games in which the player dealt the most damage', (p) => p.topDamageGames),
+    col('First bloods', 'Games in which the player made the first kill', (p) => p.firstBloods),
+    col('To own / game', 'Damage to the own team per game', (p) => p.ownDamagePerGame, whole, true),
+    col('Own kills', 'Own hogs killed, in all games', (p) => p.ownKills, (x) => x, true),
+    col('Skips', 'Turns skipped, in all games', (p) => p.skips),
+    col('Sec / turn', 'Average length of a turn', (p) => p.secondsPerTurn, whole, true),
+  ];
+  let html = `<h3>${title}</h3><p class="dim">${note}</p><div class="scroll"><table><tr><th class="l">Player</th>${cols.map((c) => `<th${c.hint ? ` title="${esc(c.hint)}"` : ''}>${c.label}</th>`).join('')}<th>Best turn</th><th class="l">Uses most</th></tr>`;
+  P.forEach((p, i) => {
+    html += `<tr><td class="l"><b>${esc(p.player)}</b></td>${cols.map((c) => c.cells[i]).join('')}`
+      + `<td>${p.best ? watch(p.best, `${p.best.damage} dmg`) : '–'}</td><td class="l uses">${p.weapons.slice(0, 3).map(([t, n]) => `${esc(ammoName(t))} ${n}`).join(', ')}</td></tr>`;
+  });
+  const cards = [`<div class="card wide">${html}</table></div></div>`];
+
+  const R = perf.records, list = [];
+  const add = (r, text) => { if (r) list.push(text(r)); };
+  add(R.biggestTurn, (r) => `Biggest turn: <b>${esc(r.player)}</b>'s ${esc(r.hogName)} dealt ${r.value} damage — ${watch(r, `turn #${r.n}, ${where(r)}`)}`);
+  add(R.multiKill, (r) => `Most kills in one turn: ${r.value}, by <b>${esc(r.player)}</b>'s ${esc(r.hogName)} — ${watch(r, `turn #${r.n}, ${where(r)}`)}`);
+  add(R.mostDamage, (r) => `Most damage in a game: <b>${esc(r.player)}</b>, ${r.value} — ${watch(r, where(r))}`);
+  add(R.mostKills, (r) => `Most kills in a game: <b>${esc(r.player)}</b>, ${r.value} — ${watch(r, where(r))}`);
+  add(R.fastestFirstBlood, (r) => `Fastest first blood: turn #${r.value}, by <b>${esc(r.player)}</b> — ${watch(r, where(r))}`);
+  add(R.winFromBehind, (r) => `Least likely win: <b>${esc(r.player)}</b> won after leading in damage for ${pct(r.value)} of the turns — ${watch(r, where(r))}`);
+  add(R.mostOwnDamage, (r) => `Most damage to the own team: <b>${esc(r.player)}</b>, ${r.value} — ${watch(r, where(r))}`);
+  add(R.bloodiest, (r) => `Bloodiest game: ${r.value} damage in all — ${watch(r, where(r))}`);
+  add(R.mostLeadChanges, (r) => `Most changes of the damage lead: ${r.value} — ${watch(r, where(r))}`);
+  add(R.longestQuiet, (r) => `Longest quiet stretch: ${r.value} turns without damage — ${watch(r, `from turn #${r.n}, ${where(r)}`)}`);
+  add(R.mostRevived, (r) => `Most hogs brought back in a game: ${r.value} — ${watch(r, where(r))}`);
+  if (perf.games > 1) {
+    add(R.longest, (r) => `Longest game: ${mmss(r.value)} — ${watch(r, where(r))}`);
+    add(R.shortest, (r) => `Shortest game: ${mmss(r.value)} — ${watch(r, where(r))}`);
+    add(R.mostTurns, (r) => `Most turns: ${r.value} — ${watch(r, where(r))}; fewest: ${R.fewestTurns.value} — ${watch(R.fewestTurns, where(R.fewestTurns))}`);
+  }
+  if (list.length) cards.push(`<div class="card wide"><h3>Records ${title.includes('season') ? 'of the season' : 'in the demos'}</h3><ul class="facts two">${list.map((x) => `<li>${x}</li>`).join('')}</ul></div>`);
+  return cards;
+}
+
 export function renderSeasons(v) {
   if (!v) return '<p class="dim pad">There is no games table to show.</p>';
   const P = v.players;
@@ -118,6 +180,10 @@ export function renderSeasons(v) {
   cards.push(`<div class="card wide"><h3>Wins by map</h3><div class="scroll"><table class="themes"><tr><th class="l">Map</th><th>Games</th>${head}<th>No winner</th></tr>`
     + v.themes.map((t) => `<tr><td class="l">${theme(t.theme)}</td><td>${t.games}</td>${cells(t.wins)}<td>${t.draws || '<span class="dim">·</span>'}</td></tr>`).join('')
     + '</table></div></div>');
+
+  const all = v.performance, now = v.seasonPerformance;
+  cards.push(...performanceCards(all, 'How they play — all demos', `From the ${plural(all ? all.games : 0, 'game')} of the table whose demo is stored here and analyzed. Add more demos to widen it.`));
+  if (now && now.games && all && now.games < all.games) cards.push(...performanceCards(now, `How they play — season ${now.season}`, `From the ${plural(now.games, 'game')} of season ${now.season} with a demo.`));
 
   const seasons = [...v.seasons].reverse();
   const current = seasons.find((s) => s.games.length) || seasons[0];

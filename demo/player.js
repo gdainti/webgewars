@@ -742,7 +742,11 @@ seasonsBody.addEventListener('click', (e) => {
   if (!link) return;
   e.preventDefault();
   const game = S.games.find((g) => g.id === link.dataset.demo);
-  if (game) { showSeasons(false); openGame(game); }
+  if (!game) return;
+  showSeasons(false);
+  const tick = link.dataset.tick != null ? Number(link.dataset.tick) : null;
+  // a record points at a moment: go there once the game is up
+  openGame(game).then(() => { if (tick != null && S.game === game && S.M) seek(tick); });
 });
 
 el.fOrder.onclick = () => { F.order = F.order === 'desc' ? 'asc' : 'desc'; localStorage.setItem('hw-order', F.order); renderGames(); };

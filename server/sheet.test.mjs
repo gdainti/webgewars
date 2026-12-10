@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { performance } from './digest.mjs';
 import { parseCsv, parseTable, matchDemo, matchDemos, seasonsView, demoDays, exportUrl, createTableSource } from './sheet.mjs';
 
 const CSV = [
@@ -136,4 +137,22 @@ test('the seasons page gets standings, all-time numbers and records', () => {
   const bare = seasonsView(parseTable(CSV.replace('TOTAL,_,3,2,1,0,/,,,,,', 'Season 0,,5,4,4,0,gdainti,,,,,')));
   assert.deepEqual(bare.allTime.map((p) => p.wins), [8, 6, 5]);
   assert.deepEqual([bare.seasons[0].untracked, bare.totals.games], [13, 20]);
+});
+
+test('performance adds the games up per player and keeps the records', () => {
+  const team = (owner, o = {}) => ({ owner, turns: 20, skips: 1, hitTurns: 10, thinkTicks: 600000, dealt: 500, toOwn: 20, taken: 400, kills: 4, ownKills: 0, lost: 3, hogs: 8, leadShare: 0.5, best: { damage: 90, n: 7, tick: 5000, hogName: 'Sniper' }, weapons: [[19, 12]], ...o });
+  const facts = (o = {}) => ({ totalDamage: 1500, leadChanges: 3, topDamage: 0, firstBlood: { killerOwner: 'NotToday', n: 4, tick: 9000 }, multiKill: null, quiet: null, deaths: {}, revived: 0, ...o });
+  const games = [
+    { id: 'a', day: '2026-11-06', theme: 'golf', season: 2, digest: { turns: 60, ticks: 3600000, winner: 1, teams: [team('_gdainti'), team('NotToday', { dealt: 700, best: { damage: 150, n: 9, tick: 7000, hogName: 'Demo' } }), team('Stranger')], facts: facts() } },
+    { id: 'b', day: '2026-11-08', theme: 'stage', season: 2, digest: { turns: 80, ticks: 4200000, winner: 0, teams: [team('_gdainti', { dealt: 900, leadShare: 0.1 }), team('NotToday')], facts: facts({ totalDamage: 2100 }) } },
+    { id: 'c', day: '2026-11-09', theme: 'fruit', season: 2, digest: null },
+  ];
+  const p = performance(games, ['gdainti', 'NotToday', 'Arond']);
+  assert.equal(p.games, 2);
+  assert.deepEqual(p.players.map((x) => [x.player, x.games, x.wins, x.damagePerGame, x.firstBloods]), [['gdainti', 2, 1, 700, 0], ['NotToday', 2, 1, 600, 2]]);
+  assert.equal(p.players[0].hitRate, 0.5);
+  assert.deepEqual([p.records.biggestTurn.value, p.records.biggestTurn.player, p.records.biggestTurn.demo], [150, 'NotToday', 'a']);
+  assert.deepEqual([p.records.bloodiest.value, p.records.bloodiest.demo], [2100, 'b']);
+  assert.deepEqual([p.records.winFromBehind.player, p.records.winFromBehind.value], ['gdainti', 0.1]);
+  assert.equal(p.records.shortest.demo, 'a');
 });

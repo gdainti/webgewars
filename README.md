@@ -135,6 +135,11 @@ Seasons: with a games table, the “🏆 Seasons” button opens the table as a 
 seasons won, best run, last ten), a list of facts worth knowing, favourite maps and surviving specialists per player,
 wins by year, weekday and map, and every season with its games and the running score. A game whose demo is stored has
 a “watch” button. What the players wrote is behind a 💬 button, there and in a game's statistics.
+“How they play” adds up the table's games whose demo is stored and analyzed (`server/digest.mjs`, the same code as the
+page's statistics): per player damage, kills and losses per game, hit rate, share of the game spent in front, first
+bloods, own-team damage, time per turn and favourite weapons, for all demos and for the current season, plus records
+(biggest turn, bloodiest game, least likely win…) that open the game at that moment.
+A game's own statistics start with a Highlights card: first blood, biggest turn, lead changes, hit rates and more.
 
 Known limits: games on hand-drawn maps crash the engine build.
 The engine and game data are GPLv2 (Hedgewars).
