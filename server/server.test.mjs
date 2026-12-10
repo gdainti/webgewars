@@ -169,3 +169,13 @@ test('a short game nobody won is dropped and not taken again', async () => {
     assert.deepEqual(await (await put(broken.id, { error: 'the engine stopped responding' })).json(), { removed: true });
   } finally { await s.close(); }
 });
+
+test('a quiet upload is stored without a message to the events chat', async () => {
+  const s = await start();
+  try {
+    const made = await fetch(`${s.base}/api/demos?name=q.hwd&quiet=1`, { method: 'POST', body: demoBytes('quiet') });
+    assert.equal(made.status, 201);
+    await new Promise((r) => setTimeout(r, 5600));
+    assert.deepEqual(s.sent, []);
+  } finally { await s.close(); }
+});

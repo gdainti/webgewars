@@ -629,6 +629,7 @@ function mergeGame(meta) {
 
 async function uploadDemo(bytes, name, date) {
   const q = new URLSearchParams({ name, date: String(date), visitor });
+  if (isAdmin()) q.set('quiet', '1');
   const r = await api('demos?' + q, { method: 'POST', body: bytes });
   if (r.rejected) return { game: null, created: false, rejected: true };   // dropped before as too short
   const game = mergeGame(r.demo);
@@ -1002,8 +1003,12 @@ loadLibrary();
 
 // ---------------------------------------------------------------- events chat (server/events.mjs)
 
+// The site's owner marks their own browser with localStorage admin = true: what they do there is
+// not reported to the events chat. Read each time, so setting it works without a reload.
+const isAdmin = () => { try { return localStorage.getItem('admin') === 'true'; } catch (e) { return false; } };
 const openedAt = Date.now();
 function report(event) {
+  if (isAdmin()) return;
   const body = JSON.stringify({ ...event, visitor });
   try { if (navigator.sendBeacon('api/events', body)) return; } catch (e) { /* fall through */ }
   fetch('api/events', { method: 'POST', body, keepalive: true }).catch(() => {});

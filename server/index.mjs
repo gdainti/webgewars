@@ -163,7 +163,8 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       await writeAtomic(file(id, 'hwd'), bytes);
       await saveMeta(meta);
       demos.set(id, meta);
-      events.demoAdded(meta, cleanVisitor(url.searchParams.get('visitor')));
+      // quiet: the owner's own browser (localStorage admin = true) asks for no message about its uploads
+      if (url.searchParams.get('quiet') !== '1') events.demoAdded(meta, cleanVisitor(url.searchParams.get('visitor')));
       return json(res, 201, { created: true, demo: await publicMeta(meta) });
     }
 
