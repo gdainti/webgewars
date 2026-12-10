@@ -107,3 +107,31 @@ test('screenshots are stored with their demo', async () => {
     assert.equal((await fetch(`${url}/..%2f..%2fdemos%2f${demo.id}.hwd`)).status, 404);
   } finally { await s.close(); }
 });
+
+test('videos are stored with their demo and served in ranges', async () => {
+  const s = await start();
+  try {
+    const { demo } = await (await fetch(`${s.base}/api/demos?name=a.hwd`, { method: 'POST', body: demoBytes('videos') })).json();
+    const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(5000, 7)]);
+    const url = `${s.base}/api/demos/${demo.id}/videos`;
+    assert.equal((await fetch(`${url}?tick=10&seconds=3`, { method: 'POST', body: 'plain text, not a video' })).status, 422);
+    assert.equal((await fetch(`${url}?tick=10`, { method: 'POST', body: webm })).status, 400);
+    const made = await fetch(`${url}?tick=655000&seconds=42`, { method: 'POST', body: webm });
+    assert.equal(made.status, 201);
+    const { file } = await made.json();
+    const list = await (await fetch(url)).json();
+    assert.equal(list.length, 1);
+    assert.deepEqual([list[0].tick, list[0].seconds], [655000, 42]);
+    const whole = await fetch(`${url}/${file}`);
+    assert.equal(whole.headers.get('content-type'), 'video/webm');
+    assert.deepEqual(Buffer.from(await whole.arrayBuffer()), webm);
+    const part = await fetch(`${url}/${file}`, { headers: { Range: 'bytes=2-5' } });
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.get('content-range'), `bytes 2-5/${webm.length}`);
+    assert.deepEqual(Buffer.from(await part.arrayBuffer()), webm.subarray(2, 6));
+    assert.equal((await fetch(`${url}/${file}`, { headers: { Range: 'bytes=999999-' } })).status, 416);
+    // nothing half-written is left behind or listed
+    const dir = path.join(s.dataDir, 'videos', demo.id);
+    assert.deepEqual((await fs.readdir(dir)).filter((f) => f.endsWith('.part')), []);
+  } finally { await s.close(); }
+});

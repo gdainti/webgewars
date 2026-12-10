@@ -286,7 +286,7 @@ function saveScreenshot(M) {
       (game.shots ??= []).push(shot);
       game.shots.sort((a, b) => a.tick - b.tick || a.addedAt - b.addedAt);
       if (S.game === game) renderShots();
-      setStatus(`Screenshot of ${fmt(tick)} saved. See the Screens tab.`);
+      setStatus(`Screenshot of ${fmt(tick)} saved. See the Media tab.`);
     } catch (e) { setStatus(`Could not save the screenshot: ${e.message}`, true); }
   }, 'image/png');
 }
@@ -315,7 +315,7 @@ function startRecording() {
     }
     const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
     const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
-    REC.chunks = []; REC.startedAt = Date.now(); REC.startTick = ticksNow();
+    REC.chunks = []; REC.startedAt = Date.now(); REC.startTick = ticksNow(); REC.game = S.game;
     REC.name = (S.game ? S.game.name : 'demo').replace(/\.hwd$/i, '').replace(/[^\w.-]+/g, '_');
     rec.ondataavailable = (e) => { if (e.data && e.data.size) REC.chunks.push(e.data); };
     rec.onstop = () => saveRecording(type || 'video/webm');
@@ -346,12 +346,24 @@ function saveRecording(type) {
   const blob = new Blob(REC.chunks, { type });
   REC.chunks = [];
   if (!blob.size) return setStatus('Nothing was recorded.', true);
-  const name = `${REC.name}_${fmt(REC.startTick).replace(/:/g, '-')}.webm`;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  setStatus(`Video saved to your downloads: ${name} (${(blob.size / 1048576).toFixed(1)} MB)`);
+  const game = REC.game, tick = REC.startTick, seconds = Math.round((Date.now() - REC.startedAt) / 1000);
+  const mb = (blob.size / 1048576).toFixed(1);
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `${REC.name}_${fmt(tick).replace(/:/g, '-')}.webm`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    return a.download;
+  };
+  if (!game) return setStatus(`Video saved to your downloads: ${download()} (${mb} MB)`);
+  // kept on the server with the game, like the screenshots; if that fails the file is not lost
+  setStatus(`Saving the video (${mb} MB)…`);
+  api(`demos/${game.id}/videos?tick=${tick}&seconds=${seconds}`, { method: 'POST', body: blob }).then((video) => {
+    (game.videos ??= []).push(video);
+    game.videos.sort((a, b) => a.tick - b.tick || a.addedAt - b.addedAt);
+    if (S.game === game) renderShots();
+    setStatus(`Video of ${fmt(tick)} saved (${mb} MB). See the Media tab.`);
+  }, (e) => setStatus(`Could not store the video (${e.message}); it went to your downloads instead: ${download()}`, true));
 }
 el.rec.onclick = toggleRecording;
 // a recording still running when the page goes away would be lost without a word
@@ -362,34 +374,52 @@ addEventListener('beforeunload', (e) => { if (REC.recorder) { e.preventDefault()
 const shotUrl = (game, shot) => `api/demos/${game.id}/shots/${shot.file}`;
 const shotName = (game, shot) => `${game.name.replace(/\.hwd$/i, '').replace(/[^\w.-]+/g, '_')}_${fmt(shot.tick).replace(/:/g, '-')}.png`;
 
+const videoUrl = (game, v) => `api/demos/${game.id}/videos/${v.file}`;
+
 async function loadShots(game) {
-  try { game.shots = await api(`demos/${game.id}/shots`); } catch (e) { console.error(e); game.shots ??= []; }
+  try { [game.shots, game.videos] = await Promise.all([api(`demos/${game.id}/shots`), api(`demos/${game.id}/videos`)]); }
+  catch (e) { console.error(e); game.shots ??= []; game.videos ??= []; }
   if (S.game === game) renderShots();
 }
 
 function renderShots() {
-  const game = S.game, shots = (game && game.shots) || [];
-  el.shotcount.textContent = shots.length ? `(${shots.length})` : '';
-  if (!shots.length) {
-    el.shots.innerHTML = '<p class="dim pad">No screenshots of this game yet. Press C or the 📷 button while watching.</p>';
+  const game = S.game, shots = (game && game.shots) || [], videos = (game && game.videos) || [];
+  const n = shots.length + videos.length;
+  el.shotcount.textContent = n ? `(${n})` : '';
+  if (!n) {
+    el.shots.innerHTML = '<p class="dim pad">No screenshots or videos of this game yet. While watching, press C (or 📷) for a screenshot and R (or ⏺) to record a video.</p>';
     return;
   }
-  el.shots.innerHTML = '<div class="shotgrid">' + shots.map((s, i) =>
+  let html = '';
+  if (videos.length) html += `<h4 class="mediah">Videos (${videos.length})</h4><div class="shotgrid">` + videos.map((v, i) =>
+    `<button class="shot video" data-v="${i}" title="Play"><video preload="metadata" muted src="${esc(videoUrl(game, v))}#t=0.5"></video><i>▶</i><span>${fmt(v.tick)} · ${fmt(v.seconds * 1000)} long</span></button>`).join('') + '</div>';
+  if (shots.length) html += `<h4 class="mediah">Screenshots (${shots.length})</h4><div class="shotgrid">` + shots.map((s, i) =>
     `<button class="shot" data-i="${i}" title="Open"><img loading="lazy" src="${esc(shotUrl(game, s))}" alt="Screenshot at ${fmt(s.tick)}"><span>${fmt(s.tick)}</span></button>`).join('') + '</div>';
+  el.shots.innerHTML = html;
 }
 
 let shown = null;   // the screenshot open in the lightbox
-function openShot(i) {
-  const game = S.game, shot = game && game.shots && game.shots[i];
-  if (!shot) return;
-  shown = shot;
-  $('lightbox-img').src = shotUrl(game, shot);
-  $('lightbox-info').textContent = `${fmt(shot.tick)}${shot.addedAt ? ' · taken ' + dateFmt.format(new Date(shot.addedAt)) : ''}`;
-  const dl = $('lightbox-dl'); dl.href = shotUrl(game, shot); dl.download = shotName(game, shot);
+function openShot(i, isVideo = false) {
+  const game = S.game, item = game && (isVideo ? game.videos : game.shots)?.[i];
+  if (!item) return;
+  shown = item;
+  const img = $('lightbox-img'), video = $('lightbox-video');
+  const url = isVideo ? videoUrl(game, item) : shotUrl(game, item);
+  img.hidden = isVideo; video.hidden = !isVideo;
+  if (isVideo) { S.paused = true; video.src = url; video.play().catch(() => {}); } else img.src = url;
+  $('lightbox-info').textContent = `${fmt(item.tick)}${isVideo ? ` · ${fmt(item.seconds * 1000)} long` : ''}${item.addedAt ? ' · taken ' + dateFmt.format(new Date(item.addedAt)) : ''}`;
+  const dl = $('lightbox-dl'); dl.href = url; dl.download = isVideo ? shotName(game, item).replace(/\.png$/, '.webm') : shotName(game, item);
   el.lightbox.hidden = false;
 }
-function closeShot() { el.lightbox.hidden = true; shown = null; $('lightbox-img').removeAttribute('src'); }
-el.shots.addEventListener('click', (e) => { const b = e.target.closest('.shot'); if (b) openShot(+b.dataset.i); });
+function closeShot() {
+  el.lightbox.hidden = true; shown = null;
+  $('lightbox-img').removeAttribute('src');
+  const video = $('lightbox-video'); video.pause(); video.removeAttribute('src'); video.load();
+}
+el.shots.addEventListener('click', (e) => {
+  const b = e.target.closest('.shot');
+  if (b) openShot(+(b.dataset.v ?? b.dataset.i), b.dataset.v != null);
+});
 $('lightbox-close').onclick = closeShot;
 $('lightbox-go').onclick = () => { const t = shown && shown.tick; closeShot(); if (t != null) { S.paused = true; seek(t); } };
 el.lightbox.addEventListener('click', (e) => { if (e.target === el.lightbox) closeShot(); });

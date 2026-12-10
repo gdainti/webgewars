@@ -113,12 +113,11 @@ python3 pack-data.py ../demo/data <Hedgewars install>/Data build/shaders-overlay
 Sound: volume slider and a music toggle (sound is held while paused, seeking or above 2× speed).
 Camera: drag to pan, wheel to zoom, double-click to reset zoom. H (or the cam button) switches between following
 the action, as the engine decides, and a free camera that stays where you put it.
-Screenshots: C or the 📷 button takes one. They are stored on the server with the game (`data/shots/<demo id>/`,
-at most 200 per game, 4 MB each) and shown to everyone under the Screens tab, where one can be opened, downloaded,
-or used to jump to its moment of the game.
-Video: R or the ⏺ button starts recording the game picture with its sound, R again stops and downloads a WebM file.
-It records in real time what is shown, pauses and jumps included; videos are not stored on the server.
-In The Specialists, hogs are shown by role (Soldier, Engineer, …) instead of their team-file names.
+Screenshots and video: C (or 📷) takes a screenshot; R (or ⏺) starts recording the game picture with its sound and
+R again stops. Both are stored on the server with the game (`data/shots/<demo id>/`, `data/videos/<demo id>/`) and
+shown to everyone under the Media tab, where one can be opened, downloaded, or used to jump to its moment of the game.
+Limits: 200 screenshots (4 MB each) and 30 videos (200 MB each) per game. A video is recorded in real time from what
+is shown, pauses and jumps included; if storing it fails it is downloaded instead.
 
 Known limits: games on hand-drawn maps crash the engine build.
 The engine and game data are GPLv2 (Hedgewars).

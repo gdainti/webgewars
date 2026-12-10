@@ -11,6 +11,9 @@
 //   GET  /api/demos/:id/shots        screenshots taken of this demo: [{ file, tick, addedAt }]
 //   POST /api/demos/:id/shots?tick=  body: a PNG. Kept with the demo for everyone
 //   GET  /api/demos/:id/shots/:file  the PNG
+//   GET  /api/demos/:id/videos       recordings of this demo: [{ file, tick, seconds, addedAt }]
+//   POST /api/demos/:id/videos?tick=&seconds=   body: a WebM file, written straight to disk
+//   GET  /api/demos/:id/videos/:file the WebM (byte ranges supported, for seeking)
 //   POST /api/events                 facts for the events chat (see events.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -30,6 +33,8 @@ const MAX_ANALYSIS_BYTES = 3 * 1024 * 1024;
 const MAX_DEMOS = 5000;
 const MAX_SHOT_BYTES = 4 * 1024 * 1024;
 const MAX_SHOTS_PER_DEMO = 200;
+const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+const MAX_VIDEOS_PER_DEMO = 30;
 
 // what the site consists of; nothing else in the project folder is served
 const STATIC_FILES = new Set(['/index.html', '/demo.html', '/port.html']);
@@ -46,6 +51,8 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   const shotDir = path.join(dataDir, 'shots');
   await fsp.mkdir(demoDir, { recursive: true });
   await fsp.mkdir(shotDir, { recursive: true });
+  const videoDir = path.join(dataDir, 'videos');
+  await fsp.mkdir(videoDir, { recursive: true });
 
   // ---- library index, kept in memory and mirrored to <id>.meta.json
   const demos = new Map();
@@ -61,7 +68,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   const publicMeta = (m) => m;
 
   const events = createEvents({ notify, demoName: (id) => demos.get(id)?.name ?? null });
-  const limits = { upload: rateLimiter(400, 10 * 60_000), shots: rateLimiter(120, 10 * 60_000), analysis: rateLimiter(400, 10 * 60_000), events: rateLimiter(120, 10 * 60_000) };
+  const limits = { upload: rateLimiter(400, 10 * 60_000), shots: rateLimiter(120, 10 * 60_000), videos: rateLimiter(20, 10 * 60_000), analysis: rateLimiter(400, 10 * 60_000), events: rateLimiter(120, 10 * 60_000) };
 
   function clientAddress(req) {
     const h = addressHeader && req.headers[addressHeader];
@@ -126,21 +133,49 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
 
     if (parts[3] === 'shots') {
       const dir = path.join(shotDir, meta.id);
-      if (parts.length === 4 && req.method === 'GET') return json(res, 200, await listShots(dir));
+      if (parts.length === 4 && req.method === 'GET') return json(res, 200, await listMedia(dir, SHOT_NAME));
       if (parts.length === 4 && req.method === 'POST') {
         if (!limits.shots(ip)) return json(res, 429, { error: 'too many screenshots, try again later' });
         const png = await readBody(req, MAX_SHOT_BYTES);
         if (!isPng(png)) return json(res, 422, { error: 'not a PNG image' });
-        const tick = Number(url.searchParams.get('tick'));
+        const tick = intParam(url, 'tick');
         if (!Number.isInteger(tick) || tick < 0 || tick > 0x7fffffff) return json(res, 400, { error: 'bad tick' });
         await fsp.mkdir(dir, { recursive: true });
-        if ((await listShots(dir)).length >= MAX_SHOTS_PER_DEMO) return json(res, 507, { error: 'this game has the most screenshots it can hold' });
+        if ((await listMedia(dir, SHOT_NAME)).length >= MAX_SHOTS_PER_DEMO) return json(res, 507, { error: 'this game has the most screenshots it can hold' });
         const name = `${String(tick).padStart(10, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}.png`;
         await writeAtomic(path.join(dir, name), png);
         return json(res, 201, { file: name, tick, addedAt: Date.now() });
       }
       if (parts.length === 5 && req.method === 'GET' && SHOT_NAME.test(parts[4])) {
         return sendFile(req, res, path.join(dir, parts[4]), { type: 'image/png', immutable: true });
+      }
+      return json(res, 404, { error: 'not found' });
+    }
+
+    if (parts[3] === 'videos') {
+      const dir = path.join(videoDir, meta.id);
+      if (parts.length === 4 && req.method === 'GET') return json(res, 200, await listMedia(dir, VIDEO_NAME));
+      if (parts.length === 4 && req.method === 'POST') {
+        if (!limits.videos(ip)) { req.resume(); return json(res, 429, { error: 'too many videos, try again later' }); }
+        const tick = intParam(url, 'tick'), seconds = intParam(url, 'seconds');
+        if (!Number.isInteger(tick) || tick < 0 || tick > 0x7fffffff || !Number.isInteger(seconds) || seconds < 0 || seconds > 99999) {
+          req.resume(); return json(res, 400, { error: 'bad tick or seconds' });
+        }
+        await fsp.mkdir(dir, { recursive: true });
+        if ((await listMedia(dir, VIDEO_NAME)).length >= MAX_VIDEOS_PER_DEMO) { req.resume(); return json(res, 507, { error: 'this game has the most videos it can hold' }); }
+        const name = `${String(tick).padStart(10, '0')}-${String(seconds).padStart(5, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}.webm`;
+        const tmp = path.join(dir, `.${name}.part`);
+        try {
+          await receiveFile(req, tmp, MAX_VIDEO_BYTES, WEBM_MAGIC);
+          await fsp.rename(tmp, path.join(dir, name));
+        } catch (e) {
+          await fsp.rm(tmp, { force: true });
+          throw e;
+        }
+        return json(res, 201, { file: name, tick, seconds, addedAt: Date.now() });
+      }
+      if (parts.length === 5 && (req.method === 'GET' || req.method === 'HEAD') && VIDEO_NAME.test(parts[4])) {
+        return sendFile(req, res, path.join(dir, parts[4]), { type: 'video/webm', immutable: true, ranges: true });
       }
       return json(res, 404, { error: 'not found' });
     }
@@ -202,19 +237,51 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
 
 // ---------------------------------------------------------------- helpers
 
+// a query parameter that must be there and be digits; NaN otherwise
+const intParam = (url, name) => { const v = url.searchParams.get(name); return v !== null && /^\d{1,10}$/.test(v) ? Number(v) : NaN; };
 const isId = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
 
 // <tick, 10 digits>-<when and a random part>.png: the name carries what the list needs
 const SHOT_NAME = /^(\d{10})-([0-9a-z]{6,20})\.png$/;
-async function listShots(dir) {
+// <tick>-<length in seconds, 5 digits>-<when and a random part>.webm
+const VIDEO_NAME = /^(\d{10})-(\d{5})-([0-9a-z]{6,20})\.webm$/;
+const WEBM_MAGIC = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
+async function listMedia(dir, pattern) {
   let names;
   try { names = await fsp.readdir(dir); } catch { return []; }
   const out = [];
   for (const file of names.sort()) {
-    const m = SHOT_NAME.exec(file);
-    if (m) out.push({ file, tick: Number(m[1]), addedAt: parseInt(m[2].slice(0, -6), 36) || 0 });
+    const m = pattern.exec(file);
+    if (!m) continue;
+    const when = m[m.length - 1];
+    const item = { file, tick: Number(m[1]), addedAt: parseInt(when.slice(0, -6), 36) || 0 };
+    if (m.length === 4) item.seconds = Number(m[2]);
+    out.push(item);
   }
   return out;
+}
+
+// A large upload goes to disk as it arrives. Rejects (with .status) when it is too big or does not start with `magic`.
+function receiveFile(req, target, limit, magic) {
+  return new Promise((resolve, reject) => {
+    const fail = (status, message) => { out.destroy(); req.resume(); reject(Object.assign(new Error(message), { status })); };
+    if (Number(req.headers['content-length']) > limit) { req.resume(); return reject(Object.assign(new Error('file too large'), { status: 413 })); }
+    const out = fs.createWriteStream(target);
+    let size = 0, checked = false, done = false;
+    req.on('data', (chunk) => {
+      if (done) return;
+      if (!checked) {
+        checked = true;
+        if (chunk.length < magic.length || !chunk.subarray(0, magic.length).equals(magic)) { done = true; return fail(422, 'not a WebM video'); }
+      }
+      size += chunk.length;
+      if (size > limit) { done = true; return fail(413, 'file too large'); }
+      if (!out.write(chunk)) { req.pause(); out.once('drain', () => req.resume()); }
+    });
+    req.on('end', () => { if (done) return; done = true; if (!size) return fail(422, 'empty file'); out.end(() => resolve(size)); });
+    req.on('error', (e) => { if (!done) { done = true; out.destroy(); reject(e); } });
+    out.on('error', (e) => { if (!done) { done = true; req.resume(); reject(e); } });
+  });
 }
 // the PNG signature and a first chunk that is a header of sane size
 function isPng(b) {
@@ -281,13 +348,27 @@ async function writeAtomic(target, data) {
 }
 
 // Files are revalidated on every load (ETag), so a deploy shows up at once and unchanged blobs cost one 304.
-async function sendFile(req, res, full, { type, compress = false, immutable = false }) {
+async function sendFile(req, res, full, { type, compress = false, immutable = false, ranges = false }) {
   let st;
   try { st = await fsp.stat(full); } catch { return json(res, 404, { error: 'not found' }); }
   if (!st.isFile()) return json(res, 404, { error: 'not found' });
   const etag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
   const headers = { 'Content-Type': type, ETag: etag, 'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache' };
   if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+  if (ranges) {
+    headers['Accept-Ranges'] = 'bytes';
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2]));
+      let end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+      if (start >= st.size || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD') return res.end();
+      const part = fs.createReadStream(full, { start, end });
+      part.on('error', () => res.destroy());
+      return part.pipe(res);
+    }
+  }
   const gzip = compress && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   if (gzip) { headers['Content-Encoding'] = 'gzip'; headers.Vary = 'Accept-Encoding'; } else headers['Content-Length'] = st.size;
   res.writeHead(200, headers);
