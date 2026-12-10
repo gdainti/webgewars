@@ -117,7 +117,8 @@ Camera: drag to pan, wheel to zoom, double-click to reset zoom. H (or the cam bu
 the action, as the engine decides, and a free camera that stays where you put it.
 Screenshots and video: C (or 📷) takes a screenshot; R (or ⏺) starts recording the game picture with its sound and
 R again stops. Both are stored on the server with the game (`data/shots/<demo id>/`, `data/videos/<demo id>/`) and
-shown to everyone under the Media tab, where one can be opened, downloaded, or used to jump to its moment of the game.
+shown to everyone under the Media tab, grouped by game (the open game first, then the newest games); one can be
+opened, downloaded, or used to jump to its moment, which opens that game if another one is playing.
 Limits: 200 screenshots (4 MB each) and 30 videos (200 MB each) per game. A video is recorded in real time from what
 is shown, pauses and jumps included; if storing it fails it is downloaded instead.
 “⏺ turn” records the whole current turn: it goes to the turn's start, plays at 1× and stops when the next turn begins.

@@ -15,6 +15,7 @@
 //   POST /api/demos/:id/videos?tick=&seconds=   body: a WebM file, written straight to disk
 //   GET  /api/demos/:id/videos/:file the WebM (byte ranges supported, for seeking)
 //   Each demo carries `table`: its row of the games table (sheet.mjs), or null.
+//   GET  /api/media                  the screenshots and videos of all games, grouped by game: [{ demo, shots, videos }]
 //   GET  /api/seasons                the games table as seasons, standings and all-time numbers; null without a table
 //   POST /api/events                 facts for the events chat (see events.mjs)
 import http from 'node:http';
@@ -226,6 +227,17 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/api/media' && req.method === 'GET') {
+      // every game that has screenshots or videos, with them
+      const out = [];
+      const ids = new Set([...await fsp.readdir(shotDir).catch(() => []), ...await fsp.readdir(videoDir).catch(() => [])]);
+      for (const id of ids) {
+        if (!demos.has(id)) continue;
+        const shots = await listMedia(path.join(shotDir, id), SHOT_NAME), videos = await listMedia(path.join(videoDir, id), VIDEO_NAME);
+        if (shots.length || videos.length) out.push({ demo: id, shots, videos });
+      }
+      return json(res, 200, out);
+    }
     if (url.pathname === '/api/seasons' && req.method === 'GET') {
       const t = await table.get();
       const rows = new Map([...matchDemos(t, demos.values())].map(([id, m]) => [m.row, id]));

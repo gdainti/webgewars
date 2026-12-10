@@ -289,7 +289,7 @@ function saveScreenshot(M) {
       const shot = await api(`demos/${game.id}/shots?tick=${tick}`, { method: 'POST', body: blob });
       (game.shots ??= []).push(shot);
       game.shots.sort((a, b) => a.tick - b.tick || a.addedAt - b.addedAt);
-      if (S.game === game) renderShots();
+      renderShots();
       setStatus(`Screenshot of ${fmt(tick)} saved. See the Media tab.`);
     } catch (e) { setStatus(`Could not save the screenshot: ${e.message}`, true); }
   }, 'image/png');
@@ -395,7 +395,7 @@ function saveRecording(type) {
   api(`demos/${game.id}/videos?tick=${tick}&seconds=${seconds}`, { method: 'POST', body: blob }).then((video) => {
     (game.videos ??= []).push(video);
     game.videos.sort((a, b) => a.tick - b.tick || a.addedAt - b.addedAt);
-    if (S.game === game) renderShots();
+    renderShots();
     setStatus(`Video of ${fmt(tick)} saved (${mb} MB). See the Media tab.`);
   }, (e) => setStatus(`Could not store the video (${e.message}); it went to your downloads instead: ${download()}`, true));
 }
@@ -414,36 +414,52 @@ const videoUrl = (game, v) => `api/demos/${game.id}/videos/${v.file}`;
 async function loadShots(game) {
   try { [game.shots, game.videos] = await Promise.all([api(`demos/${game.id}/shots`), api(`demos/${game.id}/videos`)]); }
   catch (e) { console.error(e); game.shots ??= []; game.videos ??= []; }
-  if (S.game === game) renderShots();
+  renderShots();
+}
+// the media of every game, for the Media tab
+async function loadAllMedia() {
+  try {
+    for (const m of await api('media')) { const g = S.games.find((x) => x.id === m.demo); if (g) { g.shots = m.shots; g.videos = m.videos; } }
+  } catch (e) { console.error(e); }
+  renderShots();
 }
 
+// The Media tab: screenshots and videos grouped by game, the open game first, then newest games first.
 function renderShots() {
-  const game = S.game, shots = (game && game.shots) || [], videos = (game && game.videos) || [];
-  const n = shots.length + videos.length;
-  el.shotcount.textContent = n ? `(${n})` : '';
-  if (!n) {
-    el.shots.innerHTML = '<p class="dim pad">No screenshots or videos of this game yet. While watching, press C (or 📷) for a screenshot and R (or ⏺) to record a video.</p>';
-    return;
-  }
+  const count = (g) => (g.shots ? g.shots.length : 0) + (g.videos ? g.videos.length : 0);
+  const groups = S.games.filter((g) => count(g) > 0 && g !== S.game).sort((a, b) => b.date - a.date);
+  if (S.game) groups.unshift(S.game);
+  const total = groups.reduce((a, g) => a + count(g), 0);
+  el.shotcount.textContent = total ? `(${total})` : '';
   let html = '';
-  if (videos.length) html += `<h4 class="mediah">Videos (${videos.length})</h4><div class="shotgrid">` + videos.map((v, i) =>
-    `<button class="shot video" data-v="${i}" title="Play"><video preload="metadata" muted src="${esc(videoUrl(game, v))}#t=0.5"></video><i>▶</i><span>${fmt(v.tick)} · ${fmt(v.seconds * 1000)} long</span></button>`).join('') + '</div>';
-  if (shots.length) html += `<h4 class="mediah">Screenshots (${shots.length})</h4><div class="shotgrid">` + shots.map((s, i) =>
-    `<button class="shot" data-i="${i}" title="Open"><img loading="lazy" src="${esc(shotUrl(game, s))}" alt="Screenshot at ${fmt(s.tick)}"><span>${fmt(s.tick)}</span></button>`).join('') + '</div>';
-  el.shots.innerHTML = html;
+  for (const game of groups) {
+    const shots = game.shots || [], videos = game.videos || [], current = game === S.game;
+    html += `<section class="mediagame${current ? ' current' : ''}"><button class="mediagamehead" data-game="${esc(game.id)}" title="${current ? 'The game that is open' : 'Open this game'}">`
+      + `<b>${esc(dateFmt.format(new Date(game.date)))}</b> ${mapChips(game)}${game.table && game.table.season ? `<span class="dim">Season ${game.table.season} · game ${game.table.numberInSeason}</span>` : ''}`
+      + `<span class="dim n">${current ? 'open · ' : ''}${count(game)}</span></button>`;
+    if (!count(game)) html += '<p class="dim pad">No screenshots or videos of this game yet. While watching, press C (or 📷) for a screenshot and R (or ⏺) to record a video.</p>';
+    const tiles = videos.map((v, i) =>
+      `<button class="shot video" data-g="${esc(game.id)}" data-v="${i}" title="Play"><video preload="metadata" muted src="${esc(videoUrl(game, v))}#t=0.5"></video><i>▶</i><span>${fmt(v.tick)} · ${fmt(v.seconds * 1000)} long</span></button>`)
+      .concat(shots.map((s, i) =>
+        `<button class="shot" data-g="${esc(game.id)}" data-i="${i}" title="Open"><img loading="lazy" src="${esc(shotUrl(game, s))}" alt="Screenshot at ${fmt(s.tick)}"><span>${fmt(s.tick)}</span></button>`));
+    if (tiles.length) html += `<div class="shotgrid">${tiles.join('')}</div>`;
+    html += '</section>';
+  }
+  el.shots.innerHTML = html || '<p class="dim pad">No screenshots or videos yet. Open a game and press C (or 📷) for a screenshot, R (or ⏺) to record a video.</p>';
 }
 
-let shown = null;   // the screenshot open in the lightbox
-function openShot(i, isVideo = false) {
-  const game = S.game, item = game && (isVideo ? game.videos : game.shots)?.[i];
+let shown = null;   // what is open in the lightbox: { game, item }
+function openShot(game, i, isVideo = false) {
+  const item = game && (isVideo ? game.videos : game.shots)?.[i];
   if (!item) return;
-  shown = item;
+  shown = { game, item };
   const img = $('lightbox-img'), video = $('lightbox-video');
   const url = isVideo ? videoUrl(game, item) : shotUrl(game, item);
   img.hidden = isVideo; video.hidden = !isVideo;
   if (isVideo) { S.paused = true; video.src = url; video.play().catch(() => {}); } else img.src = url;
-  $('lightbox-info').textContent = `${fmt(item.tick)}${isVideo ? ` · ${fmt(item.seconds * 1000)} long` : ''}${item.addedAt ? ' · taken ' + dateFmt.format(new Date(item.addedAt)) : ''}`;
+  $('lightbox-info').textContent = `${game !== S.game ? dateFmt.format(new Date(game.date)) + ' · ' : ''}${fmt(item.tick)}${isVideo ? ` · ${fmt(item.seconds * 1000)} long` : ''}${item.addedAt ? ' · taken ' + dateFmt.format(new Date(item.addedAt)) : ''}`;
   const dl = $('lightbox-dl'); dl.href = url; dl.download = isVideo ? shotName(game, item).replace(/\.png$/, '.webm') : shotName(game, item);
+  $('lightbox-go').textContent = game === S.game ? 'Go to this moment' : 'Open the game at this moment';
   el.lightbox.hidden = false;
 }
 function closeShot() {
@@ -453,10 +469,19 @@ function closeShot() {
 }
 el.shots.addEventListener('click', (e) => {
   const b = e.target.closest('.shot');
-  if (b) openShot(+(b.dataset.v ?? b.dataset.i), b.dataset.v != null);
+  if (b) return openShot(S.games.find((g) => g.id === b.dataset.g), +(b.dataset.v ?? b.dataset.i), b.dataset.v != null);
+  const head = e.target.closest('[data-game]');
+  const game = head && S.games.find((g) => g.id === head.dataset.game);
+  if (game && game !== S.game) openGame(game).then(() => showTab('shots'));
 });
 $('lightbox-close').onclick = closeShot;
-$('lightbox-go').onclick = () => { const t = shown && shown.tick; closeShot(); if (t != null) { S.paused = true; seek(t); } };
+$('lightbox-go').onclick = () => {
+  if (!shown) return;
+  const { game, item } = shown;
+  closeShot();
+  if (game === S.game) { S.paused = true; seek(item.tick); }
+  else openGame(game).then(() => { if (S.game === game && S.M) { S.paused = true; seek(item.tick); } });
+};
 el.lightbox.addEventListener('click', (e) => { if (e.target === el.lightbox) closeShot(); });
 
 // H, as in the game: the engine's automatic camera on or off
@@ -920,6 +945,7 @@ async function loadLibrary() {
   try {
     for (const meta of await api('demos')) mergeGame(meta);
     loadSeasons();
+    loadAllMedia();
   } catch (e) { console.error(e); setStatus(`Could not load the list of games: ${e.message}`, true); }
   renderGames();
   // games an earlier version of this page kept in the browser move to the server once

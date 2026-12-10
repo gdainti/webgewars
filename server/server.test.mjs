@@ -130,6 +130,8 @@ test('videos are stored with their demo and served in ranges', async () => {
     assert.equal(part.headers.get('content-range'), `bytes 2-5/${webm.length}`);
     assert.deepEqual(Buffer.from(await part.arrayBuffer()), webm.subarray(2, 6));
     assert.equal((await fetch(`${url}/${file}`, { headers: { Range: 'bytes=999999-' } })).status, 416);
+    const media = await (await fetch(`${s.base}/api/media`)).json();
+    assert.deepEqual(media.map((m) => [m.demo, m.shots.length, m.videos.length]), [[demo.id, 0, 1]]);
     // nothing half-written is left behind or listed
     const dir = path.join(s.dataDir, 'videos', demo.id);
     assert.deepEqual((await fs.readdir(dir)).filter((f) => f.endsWith('.part')), []);

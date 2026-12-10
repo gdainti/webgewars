@@ -57,6 +57,10 @@ td.uses { min-width: 260px; }
 .commentrow td { white-space: normal; background: rgba(0,0,0,.2); }
 .chip.season { border-color: var(--accent); }
 .card .quote { white-space: normal; border-left: 3px solid rgba(255,255,255,.25); padding-left: 10px; }
+.mediagame { border-bottom: 1px solid rgba(255,255,255,.08); }
+.mediagame.current { border-left: 3px solid var(--accent); }
+.mediagamehead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; text-align: left; border: 0; border-radius: 0; background: rgba(255,255,255,.04); padding: 8px 10px; font-size: 13px; }
+.mediagamehead .n { margin-left: auto; }
 .mediah { margin: 12px 10px 0; font-size: 12px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--dim); }
 .shot video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; pointer-events: none; }
 .shot.video i { position: absolute; left: 6px; top: 4px; font-style: normal; color: #fff; text-shadow: 0 1px 3px #000; }
