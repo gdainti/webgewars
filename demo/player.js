@@ -831,7 +831,7 @@ async function openGame(game) {
       api(`demos/${game.id}/analysis?v=${game.analysisVersion || 1}`).then((a) => { game.analysis = a; if (S.game === game) applyAnalysis(game); })
         .catch((e) => { if (S.game === game) el.turns.innerHTML = `<p class="pad">${esc(e.message)}</p>`; });
     } else {
-      el.turns.innerHTML = game.error ? analysisError(game) : '<p class="dim pad">Analyzing the game…</p>';
+      el.turns.innerHTML = game.error && !game.pending ? analysisError(game) : `<p class="dim pad">${game.pending ? 'The server is working this game out: its turns and statistics appear here in a moment.' : 'Analyzing the game…'}</p>`;
       pump();
     }
     S.wanted = 0;
@@ -993,7 +993,7 @@ function renderGames() {
     const sm = g.summary;
     const state = g.error ? '<span class="bad">analysis failed</span>'
       : sm ? `${fmt(sm.duration)} · ${sm.turns} turns${sm.finished === false ? ' · not finished' : ''}`
-      : g.id === Q.current ? `analyzing… ${Q.progress ? fmt(Q.progress) : ''}` : 'waiting for analysis';
+      : g.id === Q.current ? `analyzing… ${Q.progress ? fmt(Q.progress) : ''}` : g.pending ? 'being analysed on the server…' : 'waiting for analysis';
     const labels = playerLabels(g.teams);
     const teams = g.teams.map((t, i) => {
       const won = sm && sm.winners.includes(i);
@@ -1106,9 +1106,11 @@ function watch(ms) {
 function pump() {
   if (Q.current) return;
   // a game an older engine build could not replay is tried again with a newer one
-  const pending = (g) => !g.analyzed && (!g.error || ((g.error.version || 1) < ANALYSIS_VERSION && !g.redoFailed));
+  // (a game the server says it will work out itself, `pending`, is left to it: see watchServer)
+  const pending = (g) => !g.pending && !g.analyzed && (!g.error || ((g.error.version || 1) < ANALYSIS_VERSION && !g.redoFailed));
   // an analysis made by an older engine build is made again, in the background, and replaced
-  const outdated = (g) => g.analyzed && (g.analysisVersion || 1) < ANALYSIS_VERSION && !g.redoFailed;
+  const outdated = (g) => !g.pending && g.analyzed && (g.analysisVersion || 1) < ANALYSIS_VERSION && !g.redoFailed;
+  watchServer();
   const byDate = [...S.games].sort((a, b) => b.date - a.date);
   const game = (S.game && pending(S.game)) ? S.game : byDate.find(pending) || ((S.game && outdated(S.game)) ? S.game : byDate.find(outdated));
   if (!game) return;
@@ -1142,6 +1144,32 @@ function onWorkerMessage(e) {
     return;
   }
   finishJob(m);
+}
+
+// The server works games out itself (the ones it lists as `pending`). While it has some to do, the
+// list is asked for again now and then, and what it finished shows up: in the list, and in the open game.
+let watching = 0;
+function watchServer() {
+  if (watching || !S.games.some((g) => g.pending)) return;
+  watching = setTimeout(async () => {
+    watching = 0;
+    try {
+      const open = S.game, had = open && open.analysisVersion, was = open && open.analyzed;
+      const metas = await api('demos');
+      const ids = new Set(metas.map((m) => m.id));
+      for (const meta of metas) mergeGame(meta);
+      // a game the server dropped once it knew it (under 5 minutes, nobody won)
+      S.games = S.games.filter((g) => ids.has(g.id) || g === S.game || !g.pending);
+      for (const g of S.games) if (!ids.has(g.id)) g.pending = false;
+      if (open && S.game === open && open.analyzed && (!was || open.analysisVersion !== had)) {
+        const a = await api(`demos/${open.id}/analysis?v=${open.analysisVersion || 1}`);
+        open.analysis = a;
+        if (S.game === open) applyAnalysis(open);
+      } else if (open && S.game === open && !open.analyzed && open.error && !S.turns.length) el.turns.innerHTML = analysisError(open);
+      renderGames();
+    } catch (e) { console.error(e); }
+    pump();   // also goes on watching while something is pending
+  }, 8000);
 }
 
 async function finishJob(m) {

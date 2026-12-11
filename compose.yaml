@@ -20,7 +20,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256M
+          # the engine working a game out takes some 370 MB next to the server itself
+          memory: 768M
 
 networks:
   internet-grid:

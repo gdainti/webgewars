@@ -13,10 +13,10 @@ function demoBytes(seed = 'abc') {
   return Buffer.concat(recs.map((r) => Buffer.concat([Buffer.from([Buffer.byteLength(r)]), Buffer.from(r)])));
 }
 
-async function start() {
+async function start(more = {}) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'webgewars-test-'));
   const sent = [];
-  const { server } = await createApp({ dataDir, notify: async (t) => { sent.push(t); }, log() {}, adminToken: 'secret-token' });
+  const { server } = await createApp({ dataDir, notify: async (t) => { sent.push(t); }, log() {}, adminToken: 'secret-token', ...more });
   await new Promise((r) => server.listen(0, r));
   const base = `http://127.0.0.1:${server.address().port}`;
   return { base, sent, dataDir, close: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) };
@@ -238,4 +238,41 @@ test('media is deleted by whoever made it, or by the owner', async () => {
     assert.deepEqual((await (await fetch(url)).json()).map((x) => x.file), [b.file]);
     assert.equal((await fetch(`${url}/${b.file}`)).status, 200);
   } finally { await s.close(); }
+});
+
+const until = async (fn) => { for (let i = 0; i < 200; i++) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 10)); } throw new Error('timed out'); };
+
+test('the server works a game out itself and says so while it is pending', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const s = await start({ analyze: async () => { await gate; return { analysis: goodAnalysis.analysis, summary: goodAnalysis.summary, thumb: goodAnalysis.thumb }; } });
+  try {
+    const { demo } = await (await fetch(`${s.base}/api/demos?name=a.hwd`, { method: 'POST', body: demoBytes('srv') })).json();
+    assert.equal(demo.pending, true);
+    release();
+    const done = await until(async () => { const l = await (await fetch(`${s.base}/api/demos`)).json(); return l[0].analyzed && l[0]; });
+    assert.equal(done.pending, false);
+    assert.deepEqual(done.summary.winners, [0]);
+    assert.equal((await (await fetch(`${s.base}/api/demos/${demo.id}/analysis`)).json()).totalTicks, 1000);
+  } finally { await s.close(); }
+});
+
+test('a game the engine cannot replay is remembered as failed; an engine that cannot run leaves it to the browsers', async () => {
+  const failing = await start({ analyze: async () => { throw Object.assign(new Error('Desync detected'), { log: ['a', 'b'] }); } });
+  try {
+    // big enough to be kept: a small file that cannot be replayed is dropped
+    await fetch(`${failing.base}/api/demos?name=a.hwd`, { method: 'POST', body: Buffer.concat([demoBytes('bad'), Buffer.alloc(12000)]) });
+    const m = await until(async () => { const l = await (await fetch(`${failing.base}/api/demos`)).json(); return l[0] && l[0].error && l[0]; });
+    assert.equal(m.error.message, 'Desync detected');
+    assert.equal(m.pending, false);
+  } finally { await failing.close(); }
+  const none = await start({ analyze: async () => { throw Object.assign(new Error('killed'), { unavailable: true }); } });
+  try {
+    await fetch(`${none.base}/api/demos?name=a.hwd`, { method: 'POST', body: demoBytes('oom') });
+    const m = await until(async () => { const l = await (await fetch(`${none.base}/api/demos`)).json(); return l[0] && !l[0].pending && l[0]; });
+    assert.equal(m.error, null);
+    assert.equal(m.analyzed, false);
+    // …and a browser's analysis is taken as before
+    assert.equal((await fetch(`${none.base}/api/demos/${m.id}/analysis`, { method: 'PUT', body: JSON.stringify(goodAnalysis) })).status, 200);
+  } finally { await none.close(); }
 });

@@ -34,6 +34,7 @@ import { notifierFromEnv } from './notifier.mjs';
 import { createEvents } from './events.mjs';
 import { createTableSource, matchDemos, seasonsView } from './sheet.mjs';
 import { digest, performance } from './digest.mjs';
+import { createAnalyzer, ANALYSIS_VERSION } from './analyzer.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -61,7 +62,7 @@ const MIME = {
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.wasm']);
 
-export async function createApp({ dataDir, notify = async () => {}, addressHeader = '', log = console.log, table = { get: async () => null }, adminToken = '' } = {}) {
+export async function createApp({ dataDir, notify = async () => {}, addressHeader = '', log = console.log, table = { get: async () => null }, adminToken = '', analyze = null } = {}) {
   const demoDir = path.join(dataDir, 'demos');
   const shotDir = path.join(dataDir, 'shots');
   await fsp.mkdir(demoDir, { recursive: true });
@@ -81,7 +82,59 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   const file = (id, kind) => path.join(demoDir, `${id}.${kind}`);
   const saveMeta = (meta) => writeAtomic(file(meta.id, 'meta.json'), JSON.stringify(meta));
   // what a client gets: the stored facts plus the game's row of the games table, when there is one
-  const publicMeta = async (m) => ({ ...m, table: matchDemos(await table.get(), demos.values()).get(m.id) ?? null });
+  const publicMeta = async (m) => ({ ...m, pending: wanted(m), table: matchDemos(await table.get(), demos.values()).get(m.id) ?? null });
+
+  // ---- analysis on the server: games are worked out here, one at a time, newest first, so no
+  // visitor's browser has to. `pending` in a game's facts tells the page the server will do it.
+  // If the engine cannot be run here at all (too little memory), this is given up and the browsers
+  // do the work as before.
+  const work = { running: null, unavailable: !analyze };
+  function wanted(m) {
+    if (work.unavailable) return false;
+    if (m.analyzed) return (m.analysisVersion || 1) < ANALYSIS_VERSION && m.redoFailed !== ANALYSIS_VERSION;
+    return !m.error || (m.error.version || 1) < ANALYSIS_VERSION;
+  }
+  async function workNext() {
+    if (work.running || work.unavailable) return;
+    const meta = [...demos.values()].filter(wanted).sort((a, b) => b.date - a.date)[0];
+    if (!meta) return;
+    work.running = meta.id;
+    const started = Date.now();
+    try {
+      const bytes = new Uint8Array(await fsp.readFile(file(meta.id, 'hwd')));
+      const result = await analyze(file(meta.id, 'hwd'), bytes);
+      if (demos.get(meta.id) === meta) {
+        await storeAnalysis(meta, result, ANALYSIS_VERSION);
+        log(`[analysis] ${meta.name}: done in ${Math.round((Date.now() - started) / 1000)} s`);
+      }
+    } catch (e) {
+      if (e.unavailable) {
+        work.unavailable = true;
+        log(`[analysis] not possible on this server, left to the browsers: ${e.message}`);
+      } else if (demos.get(meta.id) === meta) {
+        log(`[analysis] ${meta.name}: ${e.message}`);
+        // making an older analysis again failed: the older one stays
+        if (meta.analyzed) { meta.redoFailed = ANALYSIS_VERSION; await saveMeta(meta); }
+        else await storeAnalysis(meta, { error: { message: String(e.message).slice(0, 300), log: (e.log || []).slice(-40).map((l) => String(l).slice(0, 300)) } }, ANALYSIS_VERSION);
+      }
+    } finally {
+      work.running = null;
+      setImmediate(() => workNext().catch((e) => log(`[analysis] ${e.message}`)));
+    }
+  }
+  // what an analysis (or the failure to make one) changes in the library; true when the game was dropped
+  async function storeAnalysis(meta, checked, version) {
+    if (checked.analysis) {
+      await writeAtomic(file(meta.id, 'analysis.json'), JSON.stringify(checked.analysis));
+      meta.analyzed = true; meta.analysisVersion = version; digests.delete(meta.id); meta.summary = checked.summary; meta.thumb = checked.thumb; meta.error = null;
+      delete meta.redoFailed;
+    } else {
+      meta.error = { ...checked.error, version };   // remembered, so a demo that cannot be replayed is not tried over and over
+    }
+    if (notWorthKeeping(meta)) { await dropDemo(meta); return true; }
+    await saveMeta(meta);
+    return false;
+  }
 
   // a game's digest is worked out once and kept while the server runs; a failed attempt is not retried
   const digests = new Map();
@@ -143,7 +196,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     if (parts[1] !== 'demos') return json(res, 404, { error: 'not found' });
 
     if (parts.length === 2 && req.method === 'GET') {
-      { const rows = matchDemos(await table.get(), demos.values()); return json(res, 200, [...demos.values()].map((m) => ({ ...m, table: rows.get(m.id) ?? null }))); }
+      { const rows = matchDemos(await table.get(), demos.values()); return json(res, 200, [...demos.values()].map((m) => ({ ...m, pending: wanted(m), table: rows.get(m.id) ?? null }))); }
     }
 
     if (parts.length === 2 && req.method === 'POST') {
@@ -171,6 +224,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       await writeAtomic(file(id, 'hwd'), bytes);
       await saveMeta(meta);
       demos.set(id, meta);
+      workNext().catch((e) => log(`[analysis] ${e.message}`));
       // quiet: the owner's own browser (localStorage admin = true) asks for no message about its uploads
       if (url.searchParams.get('quiet') !== '1') events.demoAdded(meta, cleanVisitor(url.searchParams.get('visitor')));
       return json(res, 201, { created: true, demo: await publicMeta(meta) });
@@ -267,14 +321,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       if (meta.analyzed && (version <= (meta.analysisVersion || 1) || !(data && data.analysis))) return json(res, 409, { error: 'already analyzed', demo: await publicMeta(meta) });
       const checked = checkAnalysis(data, meta);
       if (typeof checked === 'string') return json(res, 400, { error: checked });
-      if (checked.analysis) {
-        await writeAtomic(file(meta.id, 'analysis.json'), JSON.stringify(checked.analysis));
-        meta.analyzed = true; meta.analysisVersion = version; digests.delete(meta.id); meta.summary = checked.summary; meta.thumb = checked.thumb; meta.error = null;
-      } else {
-        meta.error = { ...checked.error, version };   // remembered, so not every visitor's browser retries a demo that cannot be replayed
-      }
-      if (notWorthKeeping(meta)) { await dropDemo(meta); return json(res, 200, { removed: true }); }
-      await saveMeta(meta);
+      if (await storeAnalysis(meta, checked, version)) return json(res, 200, { removed: true });
       return json(res, 200, { demo: await publicMeta(meta) });
     }
 
@@ -356,6 +403,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       if (!res.headersSent) json(res, 500, { error: 'server error' }); else res.destroy();
     });
   });
+  workNext().catch((e) => log(`[analysis] ${e.message}`));
   return { server, demos, events };
 }
 
@@ -545,7 +593,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const dataDir = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
   const { notify, why } = notifierFromEnv(process.env);
   const table = createTableSource({ link: process.env.STATS_SPREADSHEET_URL });
-  const { server, demos } = await createApp({ dataDir, notify, table, adminToken: (process.env.ADMIN_TOKEN || '').trim(), addressHeader: (process.env.ADDRESS_HEADER || '').toLowerCase() });
+  const { server, demos } = await createApp({ dataDir, notify, table, adminToken: (process.env.ADMIN_TOKEN || '').trim(),
+    // SERVER_ANALYSIS=off leaves the analysis of games to the browsers
+    analyze: process.env.SERVER_ANALYSIS === 'off' ? null : createAnalyzer(), addressHeader: (process.env.ADDRESS_HEADER || '').toLowerCase() });
   server.listen(port, () => {
     console.log(`webgewars listening on :${port}, ${demos.size} demos in ${dataDir}, events chat ${why}, games table ${table.why}`);
     notify('🚀 webgewars started');
