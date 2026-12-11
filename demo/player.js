@@ -113,10 +113,12 @@ async function boot(target = 0) {
     S.lowNow = low;
     const canvas = document.createElement('canvas');
     canvas.id = 'canvas'; canvas.width = W; canvas.height = H;
-    // The engine draws at the size the canvas is shown at (times the screen's pixel density), which
-    // on a large or dense screen is far more than 1280x720. In low quality the canvas is given its
-    // own size while the engine starts, so the engine keeps to it, and the page scales the picture up.
-    if (low) { canvas.style.width = `${W}px`; canvas.style.height = `${H}px`; }
+    // The engine draws at the size the canvas is shown at, and shows as much of the world as fits in
+    // those pixels: on a phone that is a small piece of the map, with everything huge. So where the
+    // picture is shown smaller than its own size (and always in low quality, which is about drawing
+    // fewer pixels than a large screen has) the canvas is given its own size while the engine
+    // starts: the engine keeps to it, and the page scales the picture to fit.
+    if (low || el.stage.clientWidth < W) { canvas.style.width = `${W}px`; canvas.style.height = `${H}px`; }
     // the engine would grab the mouse (pointer lock) to move its camera; the camera follows the action on its own
     canvas.requestPointerLock = () => Promise.resolve();
     el.stage.prepend(canvas);
