@@ -131,7 +131,17 @@ main.panel-closed .tabs #panel-toggle { order: -1; text-align: center; }
 #camhint { position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: #fff; opacity: 0; transition: opacity .2s;
   text-shadow: 0 1px 2px #000; pointer-events: none; }
 #stage:hover #camhint { opacity: .55; }
-#timeline { position: relative; flex: 1; min-width: 200px; height: 26px; display: flex; align-items: center; }
+/* the timeline has a line of its own under the picture: team health on top, the seek bar under it.
+   Both are inset by half the slider's thumb, so a moment is at the same place on each. */
+#timeline { margin-top: 8px; }
+#seekrow { position: relative; height: 26px; display: flex; align-items: center; }
+#tgraph { position: relative; height: 46px; margin: 0 8px; cursor: pointer; border-bottom: 1px solid var(--line); touch-action: none; }
+#tgraph[hidden] { display: none; }
+#tgraph svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#tgraph path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+#tgraph line { vector-effect: non-scaling-stroke; stroke-width: 1.5; stroke-dasharray: 4 3; } #tgraph line.sd { stroke: #ff5d5d; } #tgraph line.water { stroke: #4ab8ff; }
+#thead, #thover { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+#thover { background: #fff; opacity: .5; width: 1px; } #thover[hidden] { display: none; }
 #seek { width: 100%; margin: 0; accent-color: var(--accent); }
 #marks { position: absolute; left: 8px; right: 8px; top: 0; bottom: 0; pointer-events: none; }
 #marks i { position: absolute; top: 2px; width: 2px; height: 6px; background: var(--dim); opacity: .6; }
@@ -199,8 +209,7 @@ tr.dead td { opacity: .55; } td.best { color: var(--accent); font-weight: 600; }
   #gameinfo { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } #gameinfo > * { white-space: nowrap; flex: none; }
   #left { padding: 8px; }
   #transport button, #transport select { padding: 7px 10px; }
-  #timeline { flex: 1 1 100%; order: -1; height: 32px; }
-  #time { order: -1; }
+  #seekrow { height: 32px; }
   .seasonsbar { flex-wrap: wrap; } #seasons { padding: 0 10px 40px; }
 }
 .form.duel i.b { background: #ff9c3a; border-color: #ff9c3a; }

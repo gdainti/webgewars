@@ -241,6 +241,7 @@ function updateUI() {
   const cur = ticksNow();
   el.time.textContent = `${fmt(cur)} / ${S.total ? fmt(S.total) : '–:––'}`;
   if (!S.dragging && S.total) el.seek.value = cur;
+  if (S.total) $('thead').style.left = `${Math.min(100, +el.seek.value / S.total * 100).toFixed(3)}%`;
   el.play.textContent = S.paused || S.over ? '▶' : '⏸';
   // current turn
   let idx = -1;
@@ -799,7 +800,7 @@ function closeGame() {
   teardown();
   S.game = null; S.demo = null; S.info = null;
   S.turns = []; S.stats = null; S.total = 0; S.currentTurn = -1; S.paused = false;
-  el.seek.disabled = true; el.marks.innerHTML = '';
+  el.seek.disabled = true; el.marks.innerHTML = ''; $('tgraph').hidden = true;
   el.turncount.textContent = ''; el.stats.innerHTML = ''; el.gameinfo.innerHTML = '';
   el.turns.innerHTML = '<p class="dim pad">Pick a game to see its turns.</p>';
   el.drop.style.display = '';
@@ -818,7 +819,7 @@ async function openGame(game) {
     S.game = game; S.demo = bytes; S.info = info;
     noteGameInAddress(game);
     S.turns = []; S.stats = null; S.total = 0; S.currentTurn = -1; S.paused = false;
-    el.seek.disabled = true; el.marks.innerHTML = '';
+    el.seek.disabled = true; el.marks.innerHTML = ''; $('tgraph').hidden = true;
     el.turncount.textContent = ''; el.stats.innerHTML = '';
     renderGameInfo(game.name);
     renderShots(); loadShots(game);
@@ -1322,6 +1323,34 @@ function renderMarks() {
   }
   for (const d of S.stats.deaths) at(d.tick, 'kill', 'A hedgehog died');
   el.marks.innerHTML = out.join('');
+  renderTimelineGraph();
+}
+
+// Team health through the game, drawn over the seek bar on the same time scale: where the lines
+// drop is where something happened. The statistics have the same graph with its axes and numbers.
+const tgraph = $('tgraph');
+function renderTimelineGraph() {
+  const game = S.game, st = S.stats;
+  tgraph.hidden = !(game && game.analysis && S.info && st && S.total);
+  if (tgraph.hidden) return;
+  const series = healthStory(game.analysis.events, S.info, S.total);
+  series.forEach((pts, i) => { if (st.teams[i]) pts[pts.length - 1][1] = st.teams[i].health; });
+  const top = Math.max(...series.map((s) => Math.max(...s.map((p) => p[1]))), 1);
+  const x = (tick) => (tick / S.total * 1000).toFixed(1), y = (v) => (2 + 96 * (1 - v / top)).toFixed(1);
+  let svg = '';
+  for (const turn of S.turns) for (const m of turn.after) svg += `<line class="${m.type}" x1="${x(m.tick)}" x2="${x(m.tick)}" y1="0" y2="100"/>`;
+  series.forEach((pts, i) => {
+    svg += `<path d="${pts.map((p, k) => (k ? `H${x(p[0])}V${y(p[1])}` : `M${x(p[0])},${y(p[1])}`)).join('')}" stroke="${esc(st.teams[i] ? st.teams[i].color : '#fff')}"/>`;
+  });
+  const el2 = tgraph.querySelector('svg');
+  el2.setAttribute('viewBox', '0 0 1000 100');
+  el2.innerHTML = svg;
+}
+{
+  const tickAt = (e) => { const b = tgraph.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * S.total; };
+  tgraph.addEventListener('pointermove', (e) => { const h = $('thover'); h.hidden = false; h.style.left = `${(tickAt(e) / S.total * 100).toFixed(3)}%`; tgraph.title = fmt(tickAt(e)); });
+  tgraph.addEventListener('pointerleave', () => { $('thover').hidden = true; });
+  tgraph.addEventListener('click', (e) => { if (S.total) seek(tickAt(e)); });
 }
 
 // ---------------------------------------------------------------- statistics
