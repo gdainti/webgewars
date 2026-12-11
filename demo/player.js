@@ -592,11 +592,12 @@ async function ensurePacks() {
 // ---------------------------------------------------------------- camera: drag to pan, wheel to zoom
 
 {
-  let drag = null, fx = 0, fy = 0;
+  let drag = null, fx = 0, fy = 0, moved = 0, onCanvas = false;
   const live = () => S.M && !S.booting && S.M._hwengine_HW_GameState() >= HW_STATE.game;
   el.stage.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !S.M) return;
     drag = { x: e.clientX, y: e.clientY }; fx = fy = 0;
+    moved = 0; onCanvas = e.target === S.canvas || e.target === el.stage;
     el.stage.setPointerCapture(e.pointerId);
     el.stage.classList.add('dragging');
   });
@@ -604,13 +605,19 @@ async function ensurePacks() {
     if (!drag || !live()) return;
     const k = W / (S.canvas ? S.canvas.clientWidth : W);
     fx += (e.clientX - drag.x) * k; fy += (e.clientY - drag.y) * k;
+    moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
     drag = { x: e.clientX, y: e.clientY };
     const dx = Math.trunc(fx), dy = Math.trunc(fy);
     fx -= dx; fy -= dy;
     if (dx || dy) try { S.M._hwengine_HW_Pan(dx, dy); } catch (err) { /* engine gone */ }
   });
   const end = () => { drag = null; el.stage.classList.remove('dragging'); };
-  el.stage.addEventListener('pointerup', end);
+  // a click on the picture that was not a drag plays or pauses, as the button does
+  el.stage.addEventListener('pointerup', (e) => {
+    const click = drag && onCanvas && moved < 5 && e.button === 0;
+    end();
+    if (click && live()) el.play.click();
+  });
   el.stage.addEventListener('pointercancel', end);
   el.stage.addEventListener('wheel', (e) => {
     if (!live()) return;
