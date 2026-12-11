@@ -317,6 +317,16 @@ function updateUI() {
   el.time.textContent = `${fmt(cur)} / ${S.total ? fmt(S.total) : '–:––'}`;
   if (!S.dragging && S.total) el.seek.value = cur;
   if (S.total) $('thead').style.left = `${Math.min(100, +el.seek.value / S.total * 100).toFixed(3)}%`;
+  $('t-end').textContent = S.total ? fmt(S.total) : '–:––';
+  // a jump in progress: a marker where it is heading
+  const target = $('ttarget'), going = S.seekTarget != null && S.total > 0 && !S.over;
+  target.hidden = !going;
+  if (going) {
+    const at = Math.min(1, S.seekTarget / S.total);
+    target.style.left = `${(at * 100).toFixed(3)}%`;
+    target.classList.toggle('flip', at > 0.85);
+    target.firstChild.textContent = fmt(S.seekTarget);
+  }
   el.play.textContent = S.paused || S.over ? '▶' : '⏸';
   // current turn
   let idx = -1;

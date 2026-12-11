@@ -138,7 +138,14 @@ main.panel-closed .tabs #panel-toggle { order: -1; text-align: center; }
 #stage:hover #camhint { opacity: .55; }
 /* the timeline has a line of its own under the picture: team health on top, the seek bar under it.
    Both are inset by half the slider's thumb, so a moment is at the same place on each. */
-#timeline { margin-top: 8px; }
+#timeline { margin-top: 8px; position: relative; }
+#seekends { display: flex; justify-content: space-between; margin: -2px 8px 0; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+/* where a jump is heading, while the game is run forward to it */
+#tover { position: absolute; left: 8px; right: 8px; top: 0; bottom: 14px; pointer-events: none; }
+#ttarget { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed #fff; margin-left: -1px; }
+#ttarget[hidden] { display: none; }
+#ttarget b { position: absolute; top: 0; left: 5px; font: 600 11px/1.3 system-ui, sans-serif; color: #13124f; background: #fff; padding: 0 5px; border-radius: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#ttarget.flip b { left: auto; right: 5px; }
 #seekrow { position: relative; height: 26px; display: flex; align-items: center; }
 #tgraph { position: relative; height: 46px; margin: 0 8px; cursor: pointer; border-bottom: 1px solid var(--line); touch-action: none; }
 #tgraph[hidden] { display: none; }
