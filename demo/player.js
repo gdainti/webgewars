@@ -1582,11 +1582,11 @@ function killsCard(st) {
     const turn = turnAt(d.turn);
     const from = Math.max(turn ? turn.tick : 0, (d.hitTick ?? d.tick) - 5000);
     const how = deathHow(d);
-    return `<tr><td><a href="#" data-seek="${from}">▶ ${fmt(d.hitTick ?? d.tick)}</a></td><td>#${d.turn}</td><td class="l">${hogLabel(d.hog, true)}</td>`
-      + `<td class="l">${d.killer >= 0 && d.killer !== d.hog ? hogLabel(d.killer, true) : '<span class="dim">–</span>'}</td><td class="l">${how}</td>`
+    return `<tr><td><a href="#" data-seek="${from}">▶ ${fmt(d.hitTick ?? d.tick)}</a></td><td>#${d.turn}</td>`
+      + `<td class="l">${d.killer >= 0 && d.killer !== d.hog ? hogLabel(d.killer, true) : '<span class="dim">–</span>'}</td><td class="l">${hogLabel(d.hog, true)}</td><td class="l">${how}</td>`
       + `<td class="l">${d.weapon != null && d.weapon >= 0 && !d.waterRose ? esc(ammoName(d.weapon)) : '<span class="dim">–</span>'}</td></tr>`;
   });
-  return `<div class="card wide"><h3>Kills — click to watch</h3><div class="scroll"><table><tr><th>Time</th><th>Turn</th><th class="l">Victim</th><th class="l">By</th><th class="l">How</th><th class="l" title="The last weapon used in that turn">Weapon of the turn</th></tr>${rows.join('')}</table></div></div>`;
+  return `<div class="card wide"><h3>Kills — click to watch</h3><div class="scroll"><table><tr><th>Time</th><th>Turn</th><th class="l">By</th><th class="l">Victim</th><th class="l">How</th><th class="l" title="The last weapon used in that turn">Weapon of the turn</th></tr>${rows.join('')}</table></div></div>`;
 }
 
 function renderStats() {
