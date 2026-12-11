@@ -227,6 +227,8 @@ i.key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; marg
 .story .ax { fill: var(--dim); font-size: 11px; }
 .story .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
 .story .death { stroke: var(--panel); stroke-width: 2; }
+.story .death:hover { stroke: #fff; }
+.story .tip .died { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
 .story .mark { stroke-width: 1.5; stroke-dasharray: 4 3; } .story .mark.sd { stroke: #ff5d5d; } .story .mark.water { stroke: #4ab8ff; }
 .story .cross { stroke: var(--text); stroke-width: 1; opacity: .5; pointer-events: none; }
 .story .tip { position: absolute; top: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; font-size: 12px; pointer-events: none; white-space: nowrap; z-index: 2; }

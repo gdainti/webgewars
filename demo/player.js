@@ -1551,9 +1551,9 @@ function storyCard(st) {
   });
   // a death sits on its team's line, where the line arrives after it
   const at = (i, tick) => { const pts = series[i]; let v = pts[0][1]; for (const p of pts) { if (p[0] > tick) break; v = p[1]; } return v; };
-  for (const d of st.deaths) {
+  for (const [n, d] of st.deaths.entries()) {
     const i = d.hog >> 4;
-    svg += `<circle class="death" cx="${x(d.tick).toFixed(1)}" cy="${y(at(i, d.tick)).toFixed(1)}" r="4.5" fill="${esc(st.teams[i].color)}"/>`;
+    svg += `<circle class="death" data-death="${n}" cx="${x(d.tick).toFixed(1)}" cy="${y(at(i, d.tick)).toFixed(1)}" r="4.5" fill="${esc(st.teams[i].color)}"/>`;
   }
   svg += `<line class="cross" x1="0" x2="0" y1="${t}" y2="${H - b}" hidden/>`;
   const legend = st.teams.map((tm) => `<span>${teamLabel(tm)}</span>`).join('') + '<span><i class="deathkey"></i> a hog dies</span>';
@@ -1570,14 +1570,18 @@ function storyTick(e) {
 }
 
 // ---- every death of the game, to watch: a click goes to shortly before the hit that did it
+// how a hedgehog died, in a few words
+function deathHow(d) {
+  const own = d.killer >= 0 && (d.killer >> 4) === (d.hog >> 4);
+  return d.waterRose ? 'taken by the rising water' : d.drowned ? `drowned with ${d.lost} hp` : d.killer === d.hog ? 'own doing' : own ? 'by its own team' : 'killed';
+}
 function killsCard(st) {
   if (!st.deaths.length) return '';
   const turnAt = (n) => (S.turns || []).find((t) => t.n === n);
   const rows = st.deaths.map((d) => {
     const turn = turnAt(d.turn);
     const from = Math.max(turn ? turn.tick : 0, (d.hitTick ?? d.tick) - 5000);
-    const own = d.killer >= 0 && (d.killer >> 4) === (d.hog >> 4);
-    const how = d.waterRose ? 'taken by the rising water' : d.drowned ? `drowned with ${d.lost} hp` : d.killer === d.hog ? 'own doing' : own ? 'by its own team' : 'killed';
+    const how = deathHow(d);
     return `<tr><td><a href="#" data-seek="${from}">▶ ${fmt(d.hitTick ?? d.tick)}</a></td><td>#${d.turn}</td><td class="l">${hogLabel(d.hog, true)}</td>`
       + `<td class="l">${d.killer >= 0 && d.killer !== d.hog ? hogLabel(d.killer, true) : '<span class="dim">–</span>'}</td><td class="l">${how}</td>`
       + `<td class="l">${d.weapon != null && d.weapon >= 0 && !d.waterRose ? esc(ammoName(d.weapon)) : '<span class="dim">–</span>'}</td></tr>`;
@@ -1689,6 +1693,13 @@ el.stats.addEventListener('mousemove', (e) => {
   const value = (pts) => { let v = pts[0][1]; for (const p of pts) { if (p[0] > hit.tick) break; v = p[1]; } return v; };
   tip.innerHTML = `<b>${fmt(hit.tick)}</b>${turn && turn.n ? ` <span class="dim">turn #${turn.n}</span>` : ''}`
     + S.stats.teams.map((t, i) => `<div>${teamLabel(t)} <b>${value(S.story.series[i])}</b></div>`).join('');
+  // on a dot: which hedgehog died there, and how (dots lying on top of each other are all named)
+  const dot = e.target.closest('.death');
+  if (dot) {
+    const at = S.stats.deaths[+dot.dataset.death], near = S.story.total * 5 / (W - l - r);
+    tip.innerHTML += '<div class="died">' + S.stats.deaths.filter((d) => Math.abs(d.tick - at.tick) <= near).map((d) =>
+      `<div>☠ ${hogLabel(d.hog, true)} <span class="dim">${deathHow(d)}${d.killer >= 0 && d.killer !== d.hog ? ' · by' : ''}</span>${d.killer >= 0 && d.killer !== d.hog ? ' ' + hogLabel(d.killer, true) : ''}</div>`).join('') + '</div>';
+  }
   tip.hidden = false;
   const plot = card.querySelector('.plot').getBoundingClientRect();
   const left = e.clientX - plot.left;
