@@ -754,6 +754,21 @@ async function addFiles(files) {
   if (notes.length) setStatus(notes.join(' '), !!(bad || failed));
 }
 
+// No game is open any more (the open one was deleted): the player empties and the list of games
+// is shown again, as when the page is opened.
+function closeGame() {
+  S.opening = null;
+  teardown();
+  S.game = null; S.demo = null; S.info = null;
+  S.turns = []; S.stats = null; S.total = 0; S.currentTurn = -1; S.paused = false;
+  el.seek.disabled = true; el.marks.innerHTML = '';
+  el.turncount.textContent = ''; el.stats.innerHTML = ''; el.gameinfo.innerHTML = '';
+  el.turns.innerHTML = '<p class="dim pad">Pick a game to see its turns.</p>';
+  el.drop.style.display = '';
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* not allowed here */ }
+  showTab('games');
+}
+
 async function openGame(game) {
   try {
     S.opening = game;
@@ -992,6 +1007,7 @@ async function deleteFromLibrary(game) {
     await api(`demos/${game.id}`, { method: 'DELETE', headers: { 'X-Admin-Token': token } });
     localStorage.setItem('admin-token', token);
     S.games = S.games.filter((g) => g !== game);
+    if (S.game === game || S.opening === game) closeGame();
     setStatus('Game deleted.');
     renderGames(); renderShots(); loadSeasons();
   } catch (e) {
