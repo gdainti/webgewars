@@ -26,7 +26,7 @@
         They must come from Hedgewars 1.0.0 (file names ending in <code>.59.hwd</code>).</p>
       </div>
       <div id="overlay" hidden></div>
-      <div id="camhint">drag to move the camera · wheel to zoom · double-click to reset zoom · H: follow the action / free camera · C: screenshot · R: record video</div>
+      <div id="camhint">drag to move the camera · wheel or pinch to zoom · double-click to reset zoom · H: follow the action / free camera · C: screenshot · R: record video</div>
     </div>
 
     <div id="transport">
@@ -62,8 +62,10 @@
       <button id="tab-games" class="active">Games <span id="gamecount"></span></button>
       <button id="tab-turns">Turns <span id="turncount"></span></button>
       <button id="tab-shots" title="Screenshots and videos, grouped by game">Media <span id="shotcount"></span></button>
+      <button id="panel-toggle" title="Hide or show this panel" aria-label="Hide or show this panel"></button>
     </nav>
     <div id="gamefilter">
+      <button id="filter-toggle" aria-expanded="false">Filters</button>
       <select id="f-order" title="Order of the list">
         <option value="desc">Newest first ↓</option><option value="asc">Oldest first ↑</option>
         <option value="season" hidden>By season, latest first</option><option value="season-asc" hidden>By season, first to latest</option>

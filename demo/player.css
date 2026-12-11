@@ -28,6 +28,9 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 #turncount, #gamecount { color: var(--dim); font-weight: normal; }
 #gamefilter { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.08); }
 #gamefilter[hidden] { display: none; }
+#gamefilter:not(.open) > :not(#filter-toggle) { display: none; }
+#gamefilter #filter-toggle { flex: 1 1 100%; text-align: left; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#filter-toggle::before { content: '▸ '; } #gamefilter.open #filter-toggle::before { content: '▾ '; }
 .seasonhead { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 7px 10px; background: #1b1a5e; border-bottom: 1px solid var(--line); font-size: 13px; }
 .seasonhead .score { margin-left: auto; font-size: 12px; }
 #gamefilter label { flex: 1 1 100%; font-size: 12px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -44,7 +47,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 #seasons[hidden] { display: none; }
 .seasonsbar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 14px; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
 .seasonsbar h2 { margin: 0; font-size: 18px; flex: 1; }
-#seasons-body { margin-top: 14px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); max-width: 1500px; }
+#seasons-body { margin-top: 14px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); max-width: 1500px; }
 #seasons a, .facts a { color: var(--accent); text-decoration: none; }
 .crumbs { grid-column: 1 / -1; margin: 0; } .recap { font-size: 12px; margin-left: 12px; }
 b.won { color: var(--accent); }
@@ -81,6 +84,14 @@ td.uses { min-width: 260px; }
 .tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: 10px; font-weight: 600; color: var(--dim);
   border-bottom: 2px solid transparent; }
 .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+.tabs #panel-toggle { flex: none; padding: 10px 14px; }
+#panel-toggle::before { content: '⟩'; } main.panel-closed #panel-toggle::before { content: '⟨'; }
+main.panel-closed { grid-template-columns: minmax(0, 1fr) auto; }
+main.panel-closed #right > :not(.tabs) { display: none; }
+main.panel-closed .tabs { flex-direction: column; border-bottom: 0; }
+main.panel-closed .tabs button { flex: none; border-bottom: 0; text-align: left; }
+main.panel-closed .tabs button.active { border-bottom: 0; }
+main.panel-closed .tabs #panel-toggle { order: -1; text-align: center; }
 .small { font-size: 12px; } .bad { color: #ff8a8a; }
 
 /* stored games */
@@ -110,7 +121,7 @@ td.uses { min-width: 260px; }
   background: rgba(8,8,40,.72); font-size: 16px; text-align: center; padding: 20px; white-space: pre-line; }
 #overlay[hidden] { display: none; }
 
-#transport { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+#transport { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 #recturn, #recreel, #share { white-space: nowrap; font-size: 12px; }
 #rec { white-space: nowrap; font-variant-numeric: tabular-nums; } #rec.on { border-color: #ff5d5d; color: #ff8a8a; }
 #camera { white-space: nowrap; font-size: 12px; } #camera.on { border-color: var(--accent); color: var(--accent); }
@@ -120,7 +131,7 @@ td.uses { min-width: 260px; }
 #camhint { position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: #fff; opacity: 0; transition: opacity .2s;
   text-shadow: 0 1px 2px #000; pointer-events: none; }
 #stage:hover #camhint { opacity: .55; }
-#timeline { position: relative; flex: 1; min-width: 80px; height: 26px; display: flex; align-items: center; }
+#timeline { position: relative; flex: 1; min-width: 200px; height: 26px; display: flex; align-items: center; }
 #seek { width: 100%; margin: 0; accent-color: var(--accent); }
 #marks { position: absolute; left: 8px; right: 8px; top: 0; bottom: 0; pointer-events: none; }
 #marks i { position: absolute; top: 2px; width: 2px; height: 6px; background: var(--dim); opacity: .6; }
@@ -159,7 +170,7 @@ td.uses { min-width: 260px; }
 .marker.end { background: rgba(255,210,74,.14); color: var(--accent); cursor: default; }
 
 /* stats */
-#stats { margin-top: 14px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+#stats { margin-top: 14px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; min-width: 0; }
 .card.wide { grid-column: 1 / -1; }
 .card h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--dim); }
@@ -175,8 +186,23 @@ tr.dead td { opacity: .55; } td.best { color: var(--accent); font-weight: 600; }
 .scroll { overflow-x: auto; }
 .big { font-size: 18px; font-weight: 600; }
 
-@media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 40vh; }
-  #right { border-left: 0; border-top: 1px solid var(--line); } }
+/* phones and narrow windows: the panel goes under the game, and closes down to its row of tabs */
+@media (max-width: 900px) {
+  main, main.panel-closed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 40vh; }
+  main.panel-closed { grid-template-rows: minmax(0, 1fr) auto; }
+  #right { border-left: 0; border-top: 1px solid var(--line); }
+  main.panel-closed .tabs { flex-direction: row; }
+  main.panel-closed .tabs button { flex: 1; text-align: center; }
+  main.panel-closed .tabs #panel-toggle { order: 0; flex: none; }
+  #panel-toggle::before { content: '▾'; } main.panel-closed #panel-toggle::before { content: '▴'; }
+  header { padding: 6px 10px; gap: 6px 8px; } header h1 { font-size: 14px; }
+  #gameinfo { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } #gameinfo > * { white-space: nowrap; flex: none; }
+  #left { padding: 8px; }
+  #transport button, #transport select { padding: 7px 10px; }
+  #timeline { flex: 1 1 100%; order: -1; height: 32px; }
+  #time { order: -1; }
+  .seasonsbar { flex-wrap: wrap; } #seasons { padding: 0 10px 40px; }
+}
 .form.duel i.b { background: #ff9c3a; border-color: #ff9c3a; }
 i.key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 8px; background: var(--accent); } i.key.b { background: #ff9c3a; }
 .awards .award { font-weight: 600; margin-right: 4px; }

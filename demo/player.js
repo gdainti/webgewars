@@ -593,15 +593,33 @@ async function ensurePacks() {
 
 {
   let drag = null, fx = 0, fy = 0, moved = 0, onCanvas = false;
+  // two fingers on the picture zoom it: each time they come a step closer or further apart
+  const fingers = new Map();
+  let pinch = 0;
+  const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   const live = () => S.M && !S.booting && S.M._hwengine_HW_GameState() >= HW_STATE.game;
   el.stage.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !S.M) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) { pinch = spread(); moved = 1000; try { el.stage.setPointerCapture(e.pointerId); } catch (err) { /* pointer gone */ } return; }
+    if (fingers.size > 2) return;
     drag = { x: e.clientX, y: e.clientY }; fx = fy = 0;
     moved = 0; onCanvas = e.target === S.canvas || e.target === el.stage;
-    el.stage.setPointerCapture(e.pointerId);
+    try { el.stage.setPointerCapture(e.pointerId); } catch (err) { /* pointer gone */ }
     el.stage.classList.add('dragging');
   });
   el.stage.addEventListener('pointermove', (e) => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size >= 2) {
+      if (fingers.size > 2 || !live() || !pinch) return;
+      const d = spread();
+      if (d > pinch * 1.12 || d < pinch / 1.12) {
+        try { S.M._hwengine_HW_Zoom(d > pinch ? 1 : -1); } catch (err) { /* engine gone */ }
+        pinch = d;
+      }
+      drag = null;   // the finger that stays down does not jump the camera
+      return;
+    }
     if (!drag || !live()) return;
     const k = W / (S.canvas ? S.canvas.clientWidth : W);
     fx += (e.clientX - drag.x) * k; fy += (e.clientY - drag.y) * k;
@@ -614,11 +632,12 @@ async function ensurePacks() {
   const end = () => { drag = null; el.stage.classList.remove('dragging'); };
   // a click on the picture that was not a drag plays or pauses, as the button does
   el.stage.addEventListener('pointerup', (e) => {
+    fingers.delete(e.pointerId);
     const click = drag && onCanvas && moved < 5 && e.button === 0;
     end();
     if (click && live()) el.play.click();
   });
-  el.stage.addEventListener('pointercancel', end);
+  el.stage.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); end(); });
   el.stage.addEventListener('wheel', (e) => {
     if (!live()) return;
     e.preventDefault();
@@ -668,9 +687,20 @@ function showTab(name) {
   }
   el.gamefilter.hidden = name !== 'games';
 }
-el.tabGames.onclick = () => showTab('games');
-el.tabTurns.onclick = () => showTab('turns');
-el.tabShots.onclick = () => showTab('shots');
+// The panel of games, turns and media closes down to its tabs, leaving the room to the game (on a
+// phone it is under the game, on a wide screen at its right). A tab opens it again.
+function setPanel(open) {
+  document.querySelector('main').classList.toggle('panel-closed', !open);
+  try { localStorage.setItem('hw-panel', open ? 'open' : 'closed'); } catch (e) { /* no storage */ }
+}
+const panelOpen = () => !document.querySelector('main').classList.contains('panel-closed');
+if (localStorage.getItem('hw-panel') === 'closed') setPanel(false);
+$('panel-toggle').onclick = () => setPanel(!panelOpen());
+el.tabGames.onclick = () => { showTab('games'); setPanel(true); };
+el.tabTurns.onclick = () => { showTab('turns'); setPanel(true); };
+el.tabShots.onclick = () => { showTab('shots'); setPanel(true); };
+// the filters of the list of games are folded away until asked for
+$('filter-toggle').onclick = (e) => { e.currentTarget.setAttribute('aria-expanded', String(el.gamefilter.classList.toggle('open'))); };
 
 el.file.addEventListener('change', () => { addFiles([...el.file.files]); el.file.value = ''; });
 document.addEventListener('dragover', (e) => { e.preventDefault(); el.stage.classList.add('dragover'); });
@@ -924,6 +954,10 @@ function renderGames() {
   renderFilters();
   const short = S.games.filter(isShort).length;
   $('f-short-count').textContent = short ? `(${short})` : '';
+  // folded away, the filters still say what they are set to
+  const chosen = [el.fOrder, el.fScript, el.fTheme, el.fWinner, el.fSeason].filter((x) => !x.hidden && x.value && x.selectedOptions[0]).map((x) => x.selectedOptions[0].textContent.trim());
+  if (F.hideShort && short) chosen.push('short games hidden');
+  $('filter-toggle').textContent = `Filters${chosen.length ? ': ' + chosen.join(' · ') : ''}`;
   // by season: seasons in order, the games of each in the order they were played; games outside the table come last
   const bySeason = F.order.startsWith('season');
   const dir = F.order === 'desc' || F.order === 'season' ? -1 : 1;
