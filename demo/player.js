@@ -677,7 +677,7 @@ async function ensurePacks() {
 // ---------------------------------------------------------------- camera: drag to pan, wheel to zoom
 
 {
-  let drag = null, fx = 0, fy = 0, moved = 0, onCanvas = false;
+  let drag = null, fx = 0, fy = 0;
   // two fingers on the picture zoom it: each time they come a step closer or further apart
   const fingers = new Map();
   let pinch = 0;
@@ -686,10 +686,9 @@ async function ensurePacks() {
   el.stage.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !S.M) return;
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (fingers.size === 2) { pinch = spread(); moved = 1000; try { el.stage.setPointerCapture(e.pointerId); } catch (err) { /* pointer gone */ } return; }
+    if (fingers.size === 2) { pinch = spread(); try { el.stage.setPointerCapture(e.pointerId); } catch (err) { /* pointer gone */ } return; }
     if (fingers.size > 2) return;
     drag = { x: e.clientX, y: e.clientY }; fx = fy = 0;
-    moved = 0; onCanvas = e.target === S.canvas || e.target === el.stage;
     try { el.stage.setPointerCapture(e.pointerId); } catch (err) { /* pointer gone */ }
     el.stage.classList.add('dragging');
   });
@@ -708,20 +707,13 @@ async function ensurePacks() {
     if (!drag || !live()) return;
     const k = W / (S.canvas ? S.canvas.clientWidth : W);
     fx += (e.clientX - drag.x) * k; fy += (e.clientY - drag.y) * k;
-    moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
     drag = { x: e.clientX, y: e.clientY };
     const dx = Math.trunc(fx), dy = Math.trunc(fy);
     fx -= dx; fy -= dy;
     if (dx || dy) try { S.M._hwengine_HW_Pan(dx, dy); } catch (err) { /* engine gone */ }
   });
   const end = () => { drag = null; el.stage.classList.remove('dragging'); };
-  // a click on the picture that was not a drag plays or pauses, as the button does
-  el.stage.addEventListener('pointerup', (e) => {
-    fingers.delete(e.pointerId);
-    const click = drag && onCanvas && moved < 5 && e.button === 0;
-    end();
-    if (click && live()) el.play.click();
-  });
+  el.stage.addEventListener('pointerup', (e) => { fingers.delete(e.pointerId); end(); });
   el.stage.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); end(); });
   el.stage.addEventListener('wheel', (e) => {
     if (!live()) return;

@@ -68,7 +68,7 @@ Hedgewars 1.0.0 release sources (protocol 59, demos named `*.59.hwd`).
 ### Playing
 
 - The timeline has a line of its own under the picture, with each team's health through the game
-  drawn over the seek bar: click it to go there. A click on the picture plays or pauses, two
+  drawn over the seek bar: click it to go there. Two
   fingers zoom, and the panel of games, turns and media folds away.
 - Quality: `auto`, `high` or `low`. Low leaves out the background, weather and effects and draws a
   960×540 picture that the page scales up; auto takes it where the browser draws without a
