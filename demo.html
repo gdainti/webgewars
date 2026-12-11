@@ -26,7 +26,8 @@
         They must come from Hedgewars 1.0.0 (file names ending in <code>.59.hwd</code>).</p>
       </div>
       <div id="overlay" hidden></div>
-      <div id="camhint">drag to move the camera · wheel or pinch to zoom · double-click to reset zoom · H: follow the action / free camera · C: screenshot · R: record video</div>
+      <div id="perf" hidden></div>
+      <div id="camhint">drag to move the camera · wheel or pinch to zoom · double-click to reset zoom · H: follow the action / free camera · C: screenshot · R: record video · F: frame rate</div>
     </div>
 
     <div id="timeline">
@@ -47,12 +48,15 @@
       <label class="vol" title="Volume">🔊<input id="volume" type="range" min="0" max="100" step="5"></label>
       <label class="vol" title="Background music"><input id="music" type="checkbox"> ♪</label>
       <button id="shot" title="Take a screenshot of the game picture (C); it is kept under Media">📷</button>
-      <button id="rec" title="Record a video of the game picture with its sound (R). Press again to stop; it is kept under Media">⏺</button>
-      <button id="recturn" title="Record the whole current turn: goes to its start, records at normal speed and stops by itself when the turn ends">⏺ turn</button>
+      <button id="rec" title="Record a video of the game picture with its sound (R). Press again to stop; it is kept under Media"><i class="recdot"></i></button>
+      <button id="recturn" title="Record the whole current turn: goes to its start, records at normal speed and stops by itself when the turn ends"><i class="recdot"></i> turn</button>
       <button id="recreel" title="Record a highlights reel: the turns that hurt the most and the one that ended the game, in one video">🎬 highlights</button>
       <button id="camera" title="Camera mode (H): follow the action, or stay where you put it">cam: follow</button>
       <label class="vol" title="Show team names above the hedgehogs"><input id="teamtags" type="checkbox"> team names</label>
       <button id="share" title="Copy a link that opens this game at this moment">🔗 link</button>
+      <select id="quality" title="Picture quality. Low draws a smaller picture without the background, weather and other effects: for a computer on which the game stutters. Auto picks Low where the browser has no graphics card to draw with. F shows the frame rate.">
+        <option value="auto">quality: auto</option><option value="high">quality: high</option><option value="low">quality: low</option>
+      </select>
       <span id="time">0:00 / –:––</span>
     </div>
     <div id="status"></div>

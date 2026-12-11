@@ -21,7 +21,7 @@ npm test             # server and games-table tests
 ```
 
 The server has no npm dependencies. Settings are optional and described in `.env.example`
-(`DATA_DIR`, `PORT`, `ADDRESS_HEADER`, `STATS_SPREADSHEET_URL`, `ADMIN_TOKEN`, `TG_PIGEON_URL`,
+(`DATA_DIR`, `PORT`, `ADDRESS_HEADER`, `STATS_SPREADSHEET_URL`, `ADMIN_TOKEN`, `SERVER_ANALYSIS`, `TG_PIGEON_URL`,
 `TG_PIGEON_TOKEN`). The demo player needs the server; the play page and the JavaScript port also
 work from any static file server.
 
@@ -67,6 +67,14 @@ Hedgewars 1.0.0 release sources (protocol 59, demos named `*.59.hwd`).
 
 ### Playing
 
+- The timeline has a line of its own under the picture, with each team's health through the game
+  drawn over the seek bar: click it to go there. A click on the picture plays or pauses, two
+  fingers zoom, and the panel of games, turns and media folds away.
+- Quality: `auto`, `high` or `low`. Low leaves out the background, weather and effects and draws a
+  960×540 picture that the page scales up; auto takes it where the browser draws without a
+  graphics card, or early in a game that does not reach 20 frames a second. F shows the frame
+  rate and what draws the picture; a browser where the game runs slowly says so once to the
+  events chat, with its renderer and number of cores.
 - Pause, speed, and seeking in both directions; the timeline carries marks from the analysis: grey
   for each turn, orange for a turn with a death, a red line where Sudden Death begins and a blue one
   where the water starts rising.
@@ -92,12 +100,18 @@ toggling music starts a new one.
 
 ### Analysis and statistics
 
-- `demo/analyze-worker.js` runs the whole demo in a worker without a picture and collects the
-  events the patched engine raises (turn start, weapon used, damage, death, poison, skip, wind,
-  Sudden Death, water rise). A watchdog gives up on a game the engine hangs on.
+- The engine runs the whole demo without a picture and raises events (turn start, weapon used,
+  damage, death, poison, skip, wind, Sudden Death, water rise).
+- This is done on the server (`server/analyzer.mjs`): a process of its own per game
+  (`server/analyze-child.mjs`, some 370 MB and about 15 s for an hour-long game), one at a time,
+  newest first — after an upload, and for every stored game when the analysis changes. A game the
+  server will do is listed as `pending`; the page asks again until it is done.
+- If the engine cannot run there (the process is killed, as with too little memory: the container
+  needs more than 512 MB), the server gives it up and visitors' browsers do it instead in a worker
+  (`demo/analyze-worker.js`) and send the result in. `SERVER_ANALYSIS=off` does the same by choice.
 - `demo/analysis.js` builds turns and statistics from those events; `demo/hwd.js` parses the file.
-- The analysis is computed in a visitor's browser; the first result is sent to the server and kept,
-  and everyone else downloads it. The server checks its shape, not its truth.
+- The analysis is kept on the server and everyone downloads it. Of an analysis sent in by a
+  browser the server checks the shape, not the truth.
 - Per game: the turn list (hedgehog, wind, weapons, who got hurt), a Highlights card (first blood,
   biggest turn, lead changes, hit rates…), damage and kill tables per team and per hedgehog.
 - Kills: a death is credited to whoever last damaged the victim, or else to the hedgehog whose
@@ -107,8 +121,7 @@ toggling music starts a new one.
   shown as such: “drowned (70 hp)” in the turn list, a Drowned column, and “Health destroyed” —
   damage dealt plus the health of the enemies drowned, which no damage figure holds.
 - Analyses carry a version (`ANALYSIS_VERSION` in `demo/analysis.js`). When the engine starts
-  reporting more, older analyses are made again in the background by visitors' browsers and the
-  server replaces the stored one; until then the older one is shown.
+  reporting more, older analyses are made again and replaced; until then the older one is shown.
 
 - Weapons: the enemy damage and kills of a turn are put down to the last weapon used in it (a rope
   or other utility only when nothing else was used), so a mine laid earlier or a fall counts for

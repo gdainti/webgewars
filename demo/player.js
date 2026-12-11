@@ -12,7 +12,8 @@ import { themeLabel } from './themes.js';
 import { renderSeasons, renderPlayer, renderSeasonRecap, renderRivalry } from './seasons.js';
 import { listGames, deleteGame, dateFromName } from './store.js';
 
-const W = 1280, H = 720;
+// The size of the engine's picture: 1280x720, or smaller in low quality (see `quality` below).
+let W = 1280, H = 720;
 const $ = (id) => document.getElementById(id);
 const el = {
   file: $('file'), stage: $('stage'), drop: $('drop'), overlay: $('overlay'), status: $('status'),
@@ -107,8 +108,15 @@ async function boot(target = 0) {
     await ensurePacks();
     if (gen !== S.gen) return;
     overlay(target > 0 ? `Rewinding to ${fmt(target)}…` : 'Starting engine…');
+    const low = lowQuality();
+    [W, H] = low ? LOW_SIZE : [1280, 720];
+    S.lowNow = low;
     const canvas = document.createElement('canvas');
     canvas.id = 'canvas'; canvas.width = W; canvas.height = H;
+    // The engine draws at the size the canvas is shown at (times the screen's pixel density), which
+    // on a large or dense screen is far more than 1280x720. In low quality the canvas is given its
+    // own size while the engine starts, so the engine keeps to it, and the page scales the picture up.
+    if (low) { canvas.style.width = `${W}px`; canvas.style.height = `${H}px`; }
     // the engine would grab the mouse (pointer lock) to move its camera; the camera follows the action on its own
     canvas.requestPointerLock = () => Promise.resolve();
     el.stage.prepend(canvas);
@@ -125,13 +133,16 @@ async function boot(target = 0) {
     for (const name of ['hwdata', 'hwsounds', 'hwmusic']) if (S.packs[name]) hwMountData(M, S.packs[name].index, S.packs[name].blob);
     if (!S.packs.hwsounds) args.push('--nosound');
     if (!S.packs.hwmusic || !S.music) args.push('--nomusic');
+    if (low) args.push('--raw-quality', String(LOW_QUALITY));
     M.FS.writeFile('/demo.hwd', S.demo);
     M.callMain(args);
+    canvas.style.width = canvas.style.height = '';
     M._hwengine_HW_SetVolume(S.volume);
     applyView(M);
     // keyframes belong to this engine instance: a jump restores one instead of replaying from the start
     S.kf = createKeyframes(M, { interval: KEYFRAME_TICKS, gl: canvas.getContext('webgl') });
     S.M = M;
+    PERF.frames.length = 0; PERF.slowSince = 0;
     S.seekTarget = target > 0 ? target : null;
     if (!S.seekTarget) overlay('');
   } catch (e) {
@@ -139,6 +150,67 @@ async function boot(target = 0) {
   } finally {
     if (gen === S.gen) S.booting = false;
   }
+}
+
+// ---------------------------------------------------------------- picture quality and frame rate
+
+// What the engine leaves out in low quality: the background, rope and water drawn simply, explosion
+// effects, weather flakes, splash droplets. (Not the half-size land: the Freezer's ice depends on it,
+// and a game would go another way than it was played.)
+const LOW_QUALITY = 0x004 | 0x008 | 0x010 | 0x020 | 0x040 | 0x100;
+const LOW_SIZE = [960, 540];
+// what draws the picture: a graphics card, or the processor when the browser has none to use
+const gpu = (() => {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String((ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) || (gl && gl.getParameter(gl.RENDERER)) || 'none');
+    gl && gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return { name, software: /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name) };
+  } catch (e) { return { name: 'unknown', software: false }; }
+})();
+const quality = { chosen: localStorage.getItem('hw-quality') || 'auto', slow: false };
+if (!['auto', 'high', 'low'].includes(quality.chosen)) quality.chosen = 'auto';
+// auto: low where the processor has to draw, or once this computer was seen not to keep up
+const lowQuality = () => quality.chosen === 'low' || (quality.chosen === 'auto' && (gpu.software || quality.slow));
+$('quality').value = quality.chosen;
+$('quality').onchange = (e) => {
+  quality.chosen = e.target.value; localStorage.setItem('hw-quality', quality.chosen);
+  e.target.blur();
+  // the engine takes its quality at the start: start it again at this moment
+  if (S.demo && S.M && !S.booting && lowQuality() !== S.lowNow) boot(ticksNow());
+};
+
+// Frames drawn in the last seconds, while the game plays at a speed where every frame is drawn.
+const PERF = { frames: [], fps: 0, slowSince: 0, shown: false, told: false, reported: false };
+function measure(now) {
+  const f = PERF.frames;
+  if (S.paused || S.over || document.hidden) { f.length = 0; PERF.slowSince = 0; return; }
+  f.push(now);
+  while (f.length && now - f[0] > 2000) f.shift();
+  if (f.length < 2 || now - f[0] < 1500) return;
+  PERF.fps = (f.length - 1) * 1000 / (now - f[0]);
+  if (PERF.shown) $('perf').textContent = `${PERF.fps.toFixed(0)} fps · ${S.canvas ? S.canvas.width : W}×${S.canvas ? S.canvas.height : H}${S.lowNow ? ' · low quality' : ''}\n${gpu.name.slice(0, 70)}`;
+  // under 20 frames a second for five seconds in a row is not keeping up
+  if (PERF.fps >= 20) { PERF.slowSince = 0; return; }
+  PERF.slowSince ||= now;
+  if (now - PERF.slowSince < 5000) return;
+  PERF.slowSince = 0;
+  if (!PERF.reported) { PERF.reported = true; report({ type: 'slow', fps: Math.round(PERF.fps), low: !!S.lowNow, ...machine(), ...(S.game ? { demo: S.game.id } : {}) }); }
+  if (S.lowNow || quality.chosen !== 'auto') {
+    if (!PERF.told && !S.lowNow) { PERF.told = true; setStatus('The game is not running smoothly on this computer: “quality: low” may help.'); }
+    return;
+  }
+  quality.slow = true;
+  // starting again means replaying up to this moment: done by itself only early in a game
+  if (ticksNow() < 4 * 60000) { setStatus('The game was not running smoothly: switched to low quality.'); boot(ticksNow()); }
+  else if (!PERF.told) { PERF.told = true; setStatus('The game is not running smoothly on this computer: “quality: low” may help (the next game starts in it).'); }
+}
+const machine = () => ({ gpu: gpu.name.slice(0, 80), cores: navigator.hardwareConcurrency || 0 });
+function togglePerf() {
+  PERF.shown = !PERF.shown;
+  $('perf').hidden = !PERF.shown;
+  $('perf').textContent = `… fps · ${W}×${H}\n${gpu.name.slice(0, 70)}`;
 }
 
 function fail(e) {
@@ -175,6 +247,7 @@ function frame(now) {
       if (done || now - S.lastDraw > 250) { S.lastDraw = now; if (M._hwengine_HW_Frame(0)) S.over = true; }
       if (done) { S.seekTarget = null; overlay(''); } else overlay(`Seeking… ${fmt(M._hwengine_HW_GameTicks())} / ${fmt(S.seekTarget)}`);
     } else {
+      measure(now);
       S.acc += S.paused ? 0 : dt * S.speed;
       let n = Math.floor(S.acc);
       S.acc -= n;
@@ -411,7 +484,7 @@ function startRecording() {
     rec.start(1000);
     REC.recorder = rec;
     el.rec.classList.add('on');
-    const tickLabel = () => { el.rec.textContent = `⏹ ${fmt(Date.now() - REC.startedAt)}`; };
+    const tickLabel = () => { el.rec.textContent = `■ ${fmt(Date.now() - REC.startedAt)}`; };
     tickLabel(); REC.timer = setInterval(tickLabel, 500);
     setStatus('Recording. Press R again to stop and save the video.');
   } catch (e) {
@@ -424,7 +497,7 @@ function startRecording() {
 function stopRecording() {
   const rec = REC.recorder;
   clearInterval(REC.timer);
-  el.rec.classList.remove('on'); el.rec.textContent = '⏺';
+  el.rec.classList.remove('on'); el.rec.innerHTML = '<i class="recdot"></i>';
   if (REC.audio) { try { REC.audio.node.disconnect(REC.audio.dest); } catch (e) { /* already gone */ } REC.audio = null; }
   REC.recorder = null;
   if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch (e) { console.error(e); } }
@@ -480,6 +553,7 @@ async function loadAllMedia() {
 }
 
 // The Media tab: screenshots and videos grouped by game, the open game first, then newest games first.
+const mediaOpen = new Set(), mediaClosed = new Set();   // games whose media was unfolded, and the open game when folded
 function renderShots() {
   const count = (g) => (g.shots ? g.shots.length : 0) + (g.videos ? g.videos.length : 0);
   const groups = S.games.filter((g) => count(g) > 0 && g !== S.game).sort((a, b) => b.date - a.date);
@@ -489,15 +563,19 @@ function renderShots() {
   let html = '';
   for (const game of groups) {
     const shots = game.shots || [], videos = game.videos || [], current = game === S.game;
-    html += `<section class="mediagame${current ? ' current' : ''}"><button class="mediagamehead" data-game="${esc(game.id)}" title="${current ? 'The game that is open' : 'Open this game'}">`
+    // a game's media is folded away until its heading is clicked; the open game's is shown
+    const open = mediaOpen.has(game.id) || (current && !mediaClosed.has(game.id));
+    html += `<section class="mediagame${current ? ' current' : ''}${open ? ' open' : ''}"><button class="mediagamehead" data-game="${esc(game.id)}" aria-expanded="${open}" title="Show or hide the screenshots and videos of this game">`
       + `<b>${esc(dateFmt.format(new Date(game.date)))}</b> ${mapChips(game)}${game.table && game.table.season ? `<span class="dim">Season ${game.table.season} · game ${game.table.numberInSeason}</span>` : ''}`
       + `<span class="dim n">${current ? 'open · ' : ''}${count(game)}</span></button>`;
+    if (!open) { html += '</section>'; continue; }
     if (!count(game)) html += '<p class="dim pad">No screenshots or videos of this game yet. While watching, press C (or 📷) for a screenshot and R (or ⏺) to record a video.</p>';
     const tiles = videos.map((v, i) =>
       `<button class="shot video" data-g="${esc(game.id)}" data-v="${i}" title="Play"><video preload="metadata" muted src="${esc(videoUrl(game, v))}#t=0.5"></video><i>▶</i><span>${fmt(v.tick)} · ${fmt(v.seconds * 1000)} long</span></button>`)
       .concat(shots.map((s, i) =>
         `<button class="shot" data-g="${esc(game.id)}" data-i="${i}" title="Open"><img loading="lazy" src="${esc(shotUrl(game, s))}" alt="Screenshot at ${fmt(s.tick)}"><span>${fmt(s.tick)}</span></button>`));
     if (tiles.length) html += `<div class="shotgrid">${tiles.join('')}</div>`;
+    if (!current) html += `<p class="pad"><button data-open="${esc(game.id)}">Open this game</button></p>`;
     html += '</section>';
   }
   el.shots.innerHTML = html || '<p class="dim pad">No screenshots or videos yet. Open a game and press C (or 📷) for a screenshot, R (or ⏺) to record a video.</p>';
@@ -526,9 +604,14 @@ function closeShot() {
 el.shots.addEventListener('click', (e) => {
   const b = e.target.closest('.shot');
   if (b) return openShot(S.games.find((g) => g.id === b.dataset.g), +(b.dataset.v ?? b.dataset.i), b.dataset.v != null);
+  const opener = e.target.closest('[data-open]');
+  const other = opener && S.games.find((g) => g.id === opener.dataset.open);
+  if (other) return openGame(other).then(() => showTab('shots'));
   const head = e.target.closest('[data-game]');
-  const game = head && S.games.find((g) => g.id === head.dataset.game);
-  if (game && game !== S.game) openGame(game).then(() => showTab('shots'));
+  if (!head) return;
+  const id = head.dataset.game, open = head.getAttribute('aria-expanded') === 'true';
+  if (open) { mediaOpen.delete(id); mediaClosed.add(id); } else { mediaOpen.add(id); mediaClosed.delete(id); }
+  renderShots();
 });
 $('lightbox-close').onclick = closeShot;
 // delete what is open: one's own screenshot or video, or any for the owner
@@ -669,6 +752,7 @@ document.addEventListener('keydown', (e) => {
   switch (e.key) {
     case 'h': case 'H': toggleCamera(); break;
     case 'c': case 'C': requestScreenshot(); break;
+    case 'f': case 'F': togglePerf(); break;
     case 'r': case 'R': toggleRecording(); break;
     case ' ': el.play.click(); break;
     case 'ArrowLeft': el.back.click(); break;
@@ -839,7 +923,7 @@ async function openGame(game) {
     if (S.game !== game) return;
     setControls(true);
     await boot(S.wanted || 0);
-    if (S.game === game && !S.reported.has(game.id)) { S.reported.add(game.id); report({ type: 'playing', demo: game.id }); }
+    if (S.game === game && !S.reported.has(game.id)) { S.reported.add(game.id); report({ type: 'playing', demo: game.id, ...machine() }); }
   } catch (e) {
     overlay('');
     setStatus(String(e && e.message || e), true);

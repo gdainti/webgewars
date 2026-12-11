@@ -68,6 +68,8 @@ td.uses { min-width: 260px; }
 .mediagame.current { border-left: 3px solid var(--accent); }
 .mediagamehead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; text-align: left; border: 0; border-radius: 0; background: rgba(255,255,255,.04); padding: 8px 10px; font-size: 13px; }
 .mediagamehead .n { margin-left: auto; }
+.mediagamehead::before { content: '▸'; color: var(--dim); } .mediagame.open > .mediagamehead::before { content: '▾'; }
+.recdot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #ff3b3b; vertical-align: -1px; }
 .mediah { margin: 12px 10px 0; font-size: 12px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--dim); }
 .shot video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; pointer-events: none; }
 .shot.video i { position: absolute; left: 6px; top: 4px; font-style: normal; color: #fff; text-shadow: 0 1px 3px #000; }
@@ -116,6 +118,9 @@ main.panel-closed .tabs #panel-toggle { order: -1; text-align: center; }
 #stage canvas { width: 100%; height: 100%; display: block; object-fit: contain; pointer-events: none; }
 #drop { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; padding: 20px; }
+#perf { position: absolute; left: 8px; top: 6px; font: 11px/1.35 ui-monospace, monospace; color: #fff; background: rgba(0,0,0,.55); padding: 3px 7px; border-radius: 3px; pointer-events: none; white-space: pre; }
+#perf[hidden] { display: none; }
+#quality { font-size: 12px; }
 #stage.dragover { outline: 2px dashed var(--accent); outline-offset: -6px; }
 #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   background: rgba(8,8,40,.72); font-size: 16px; text-align: center; padding: 20px; white-space: pre-line; }

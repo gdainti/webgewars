@@ -34,6 +34,13 @@ export function createEvents({ notify, demoName }) {
     batch.timer.unref?.();
   }
 
+  // what draws the picture there and how many processor cores: only plain characters are let through
+  const machine = (b) => {
+    const gpu = typeof b.gpu === 'string' ? b.gpu.replace(/[^\w .,()\/+-]/g, '').trim().slice(0, 80) : '';
+    const cores = Number.isInteger(b.cores) && b.cores > 0 && b.cores <= 1024 ? b.cores : 0;
+    return gpu || cores ? `\n${[gpu, cores ? `${cores} cores` : ''].filter(Boolean).join(' · ')}` : '';
+  };
+
   function report(b) {
     if (!b || typeof b !== 'object') return { ok: false, error: 'expected an object' };
     const visitor = typeof b.visitor === 'string' && /^[0-9a-z]{4,12}$/.test(b.visitor) ? b.visitor : null;
@@ -41,8 +48,14 @@ export function createEvents({ notify, demoName }) {
     switch (b.type) {
       case 'playing':
         if (!name) return { ok: false, error: 'playing needs a stored demo' };
-        notify(`▶️ Demo playing: ${name} (${who(visitor)})`);
+        notify(`▶️ Demo playing: ${name} (${who(visitor)})${machine(b)}`);
         return { ok: true };
+      // the game does not run smoothly there: under 20 frames a second for a while
+      case 'slow': {
+        if (!Number.isInteger(b.fps) || b.fps < 0 || b.fps > 1000) return { ok: false, error: 'slow needs fps' };
+        notify(`🐢 Slow playback for ${who(visitor)}: ${b.fps} fps${b.low === true ? ' in low quality' : ''}${name ? `, ${name}` : ''}${machine(b)}`);
+        return { ok: true };
+      }
       case 'closed': {
         const s = b.seconds;
         if (!Number.isInteger(s) || s < 0 || s > 7 * 24 * 3600) return { ok: false, error: 'closed needs seconds' };
@@ -50,7 +63,7 @@ export function createEvents({ notify, demoName }) {
         return { ok: true };
       }
       default:
-        return { ok: false, error: 'type must be playing or closed' };
+        return { ok: false, error: 'type must be playing, slow or closed' };
     }
   }
 
