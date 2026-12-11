@@ -273,7 +273,8 @@ el.next.onclick = () => stepTurn(1);
 el.speed.onchange = () => { S.speed = +el.speed.value; };
 // display settings that live in the engine's memory: set again after a start and after a keyframe restore
 function applyView(M) {
-  try { M._hwengine_HW_TeamTags(S.teamTags ? 1 : 0); M._hwengine_HW_Camera(S.follow ? 1 : 0, 0); } catch (e) { /* engine gone */ }
+  // …and its volume: without this a jump back played at the volume of that earlier moment
+  try { M._hwengine_HW_TeamTags(S.teamTags ? 1 : 0); M._hwengine_HW_Camera(S.follow ? 1 : 0, 0); M._hwengine_HW_SetVolume(S.volume); } catch (e) { /* engine gone */ }
 }
 // C, as in the game: save the picture. A WebGL canvas can only be read right after it was drawn, so
 // the request is picked up by frame() once the engine has drawn the next frame.
