@@ -1428,12 +1428,16 @@ el.turns.addEventListener('click', (e) => {
 function renderMarks() {
   if (!S.total) return;
   const out = [];
-  const at = (tick, cls, title) => out.push(`<i class="${cls}" style="left:${(tick / S.total * 100).toFixed(3)}%" title="${esc(title)}"></i>`);
+  const at = (tick, cls, title, color) => out.push(`<i class="${cls}" style="left:${(tick / S.total * 100).toFixed(3)}%${color ? `;background:${esc(color)}` : ''}" title="${esc(title)}"></i>`);
   for (const t of S.turns) {
     at(t.tick, '', `Turn ${t.n}`);
     for (const m of t.after) at(m.tick, m.type, m.type === 'sd' ? 'Sudden Death' : 'Water starts rising');
   }
-  for (const d of S.stats.deaths) at(d.tick, 'kill', 'A hedgehog died');
+  // a death is in the colour of the team that lost the hedgehog
+  for (const d of S.stats.deaths) {
+    const team = S.stats.teams[d.hog >> 4], hog = S.info && S.info.teams[d.hog >> 4] && S.info.teams[d.hog >> 4].hogs[d.hog & 15];
+    at(d.tick, 'kill', `${hog && hog.name ? hog.name : 'A hedgehog'}${team ? ` (${team.label})` : ''} died`, team && team.color);
+  }
   el.marks.innerHTML = out.join('');
   renderTimelineGraph();
 }

@@ -151,7 +151,7 @@ main.panel-closed .tabs #panel-toggle { order: -1; text-align: center; }
 #marks { position: absolute; left: 8px; right: 8px; top: 0; bottom: 0; pointer-events: none; }
 #marks i { position: absolute; top: 2px; width: 2px; height: 6px; background: var(--dim); opacity: .6; }
 #marks i.sd { background: #ff5d5d; height: 22px; opacity: 1; } #marks i.water { background: #4ab8ff; height: 22px; opacity: 1; }
-#marks i.kill { background: #ff9c3a; top: 18px; opacity: 1; }
+#marks i.kill { background: #ff9c3a; top: 17px; width: 3px; height: 8px; margin-left: -1px; border-radius: 1px; opacity: 1; }
 #time { font-variant-numeric: tabular-nums; color: var(--dim); white-space: nowrap; }
 #status { min-height: 20px; margin-top: 4px; color: var(--dim); font-size: 13px; }
 #status.err { color: #ff8a8a; white-space: pre-wrap; }
