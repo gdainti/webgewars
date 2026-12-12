@@ -78,6 +78,9 @@ begin
         if ticks > 100 then n:= 100 else n:= ticks;
         inc(RealTicks, n);
         DoGameTick(n);
+        // effects that are made even while skipping (the red mark where a girder did not fit, damage
+        // numbers) grow old only when told to: without this they all show up where the skipping ends
+        if not cOnlyStats then ProcessVisualGears(n);
         dec(ticks, n)
         end;
     fastScrolling:= false;
