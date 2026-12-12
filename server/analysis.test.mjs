@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTurns, computeStats, EV } from '../demo/analysis.js';
+import { buildTurns, computeStats, EV, dropRefused } from '../demo/analysis.js';
 
 const info = { vars: {}, teams: [
   { name: 'A', owner: 'a', color: 0, hogs: [{ name: 'a1' }, { name: 'a2' }] },
@@ -41,4 +41,22 @@ test('a death from an analysis made before drownings were reported counts as bef
   const events = [[1000, EV.turn, 0, 0, 0, 0], [1500, EV.damage, 16, 0, 100, 0], [1600, EV.damage, 16, 0, 0, 1]];
   const st = computeStats(events, buildTurns(events, info), info, new Map([[0, 100], [1, 100], [17, 100]]), 9000);
   assert.deepEqual([st.teams[0].kills, st.teams[0].waterKills, st.teams[0].drowned, st.deaths[0].drowned], [1, 0, 0, false]);
+});
+
+test('a weapon use the game refused is taken back', () => {
+  const GIRDER = 20;
+  const events = [
+    [1000, EV.turn, 0, 0, 0, 0],
+    [1100, EV.ammo, 0, GIRDER, 0, 0],    // placed
+    [1200, EV.ammo, 0, GIRDER, 0, 0],    // does not fit…
+    [1200, 11, 0, 0, 0, 0],              // …and is refused
+    [1300, EV.ammo, 0, GIRDER, 0, 0],    // refused again
+    [1300, 11, 0, 0, 0, 0],
+    [1400, EV.ammo, 0, GIRDER, 0, 0],    // placed
+    [5000, EV.turn, 17, 0, 0, 0],
+    [5100, 11, 0, 0, 0, 0],              // nothing of this turn to take back
+  ];
+  const kept = dropRefused(events);
+  assert.deepEqual(kept.map((e) => e[0]), [1000, 1100, 1400, 5000]);
+  assert.equal(dropRefused(kept), kept);   // nothing to drop: the same list
 });

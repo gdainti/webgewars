@@ -123,7 +123,7 @@ patch('SDLh.pas', [
 ])
 patch('uStats.pas', [
     ('procedure AmmoUsed(am: TAmmoType);\nprocedure HedgehogPoisoned',
-     'procedure WebTurnStart;\nprocedure AmmoUsed(am: TAmmoType);\nprocedure HedgehogPoisoned'),
+     'procedure WebTurnStart;\nprocedure AmmoUsed(am: TAmmoType);\nprocedure AmmoRefused;\nprocedure HedgehogPoisoned'),
     ('uses uSound, uLocale, uVariables, uUtils, uIO, uCaptions, uMisc, uConsole, uScript;',
      'uses uSound, uLocale, uVariables, uUtils, uIO, uCaptions, uMisc, uConsole, uScript, SDLh;'),
     ('procedure HedgehogPoisoned(Gear: PGear; Attacker: PHedgehog);\nbegin\n',
@@ -377,4 +377,15 @@ patch('uLandGraphics.pas', [
 # Analysis keeps the full-size picture; the other reductions only concern drawing.
 patch('ArgParsers.pas', [
     ("    cReducedQuality:= $FFFFFFFF xor rqLowRes;", "    cReducedQuality:= $FFFFFFFF xor rqLowRes{$IFDEF WEBGL} xor rqBlurryLand{$ENDIF};"),
+])
+
+
+# --- a weapon use the game then refuses (a girder that does not fit, a teleport into land) was
+# reported as used all the same, so an Engineer with two girders showed four. Event 11 takes the
+# last use of that hedgehog back.
+patch('uStats.pas', [
+    ('procedure AmmoUsed(am: TAmmoType);\nbegin\nhw_event(2,', 'procedure AmmoRefused;\nbegin\nhw_event(11, WebHogId(CurrentHedgehog), 0, 0, 0);\nend;\n\nprocedure AmmoUsed(am: TAmmoType);\nbegin\nhw_event(2,'),
+])
+patch('uGearsHandlersMess.pas', [
+    ('PlaySound(sndDenied)', 'uStats.AmmoRefused; PlaySound(sndDenied)', 4),
 ])

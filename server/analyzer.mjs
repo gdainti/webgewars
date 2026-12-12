@@ -7,7 +7,7 @@ import zlib from 'node:zlib';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseDemo } from '../demo/hwd.js';
-import { buildTurns, computeStats, ANALYSIS_VERSION } from '../demo/analysis.js';
+import { buildTurns, computeStats, dropRefused, ANALYSIS_VERSION } from '../demo/analysis.js';
 
 export { ANALYSIS_VERSION };
 const CHILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'analyze-child.mjs');
@@ -34,7 +34,7 @@ export function createAnalyzer({ child = CHILD, silence = SILENCE_MS } = {}) {
         if (m.progress != null) return watch();
         if (m.error) return finish(reject, Object.assign(new Error(m.error), { log: m.log || [] }));
         try {
-          const info = parseDemo(bytes), { events, health, totalTicks } = m.analysis;
+          const info = parseDemo(bytes), { health, totalTicks } = m.analysis, events = dropRefused(m.analysis.events);
           const turns = buildTurns(events, info);
           const st = computeStats(events, turns, info, new Map(health), totalTicks);
           finish(resolve, {

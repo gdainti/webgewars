@@ -13,7 +13,24 @@ const WATER_ROSE = 4;
 // 2: deaths say whether the hog drowned and how much health the water took
 // 3: …and whether it was the rising water of Sudden Death
 // 4: analysis runs with the full-size land picture (games with ice in them went wrong or stopped)
-export const ANALYSIS_VERSION = 4;
+// 5: a weapon use the game refused (a girder that does not fit) is no longer counted as a use
+export const ANALYSIS_VERSION = 5;
+
+// The engine reports a use when the hedgehog attacks, and only then finds that a girder does not
+// fit or a teleport lands in the ground: it says so with event 11. What an analysis keeps is
+// without both: the refusal and the use it takes back (the last one of that hedgehog).
+const REFUSED = 11;
+export function dropRefused(events) {
+  const gone = new Set();
+  events.forEach((e, i) => {
+    if (e[1] !== REFUSED) return;
+    gone.add(i);
+    for (let k = i - 1; k >= 0 && events[k][1] !== EV.turn; k--) {
+      if (!gone.has(k) && events[k][1] === EV.ammo && events[k][2] === e[2]) { gone.add(k); break; }
+    }
+  });
+  return gone.size ? events.filter((_, i) => !gone.has(i)) : events;
+}
 
 // Turns in which a hog is only put on the map ("Place hedgehogs", or kings in King Mode) are marked
 // `placement` and are not counted: turn.n numbers the turns of the game proper, starting at 1.

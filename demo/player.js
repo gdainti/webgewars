@@ -5,7 +5,7 @@
 //   HW_Advance(ms)  advance without drawing (used for seeking)
 // The engine cannot run backwards. Seeking back starts a fresh engine instance and fast-forwards it.
 import { parseDemo, hogById, playerLabels } from './hwd.js';
-import { buildTurns, computeStats, gameFacts, healthStory, ANALYSIS_VERSION } from './analysis.js';
+import { buildTurns, computeStats, gameFacts, healthStory, dropRefused, ANALYSIS_VERSION } from './analysis.js';
 import { ammoName } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
@@ -1292,7 +1292,7 @@ async function finishJob(m) {
       payload = { error: m.error, version: ANALYSIS_VERSION };
       Q.worker?.terminate(); Q.worker = null;   // the engine instance is in an unknown state
     } else {
-      const { events, health, totalTicks } = m.analysis;
+      const { health, totalTicks } = m.analysis, events = dropRefused(m.analysis.events);
       game.analysis = { events, health, totalTicks };
       const info = parseDemo(game.bytes);
       const turns = buildTurns(events, info);
