@@ -70,11 +70,13 @@ Hedgewars 1.0.0 release sources (protocol 59, demos named `*.59.hwd`).
 - The timeline has a line of its own under the picture, with each team's health through the game
   drawn over the seek bar: click it to go there. Two
   fingers zoom, and the panel of games, turns and media folds away.
-- Quality: `auto`, `high` or `low`. Low leaves out the background, weather and effects and draws a
-  960×540 picture that the page scales up; auto takes it where the browser draws without a
-  graphics card, or early in a game that does not reach 20 frames a second. F shows the frame
-  rate and what draws the picture; a browser where the game runs slowly says so once to the
-  events chat, with its renderer and number of cores.
+- Quality: `auto`, `high` or `low`. Left alone the engine draws at the size its picture is shown
+  at, which on a large monitor is several times the pixels of 1280×720. Auto keeps the picture
+  1280 wide, in the shape of the place it is shown in, and the page scales it; high draws every
+  pixel; low is 960 wide without the background, weather and effects. Auto goes to low where the
+  browser draws without a graphics card, or early in a game that stays under 28 frames a second.
+  F shows the frame rate and what draws the picture; a browser where the game runs slowly says
+  so once to the events chat, with its renderer, cores, screen and picture size.
 - Pause, speed, and seeking in both directions; the timeline carries marks from the analysis: grey
   for each turn, orange for a turn with a death, a red line where Sudden Death begins and a blue one
   where the water starts rising.

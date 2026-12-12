@@ -109,16 +109,19 @@ async function boot(target = 0) {
     if (gen !== S.gen) return;
     overlay(target > 0 ? `Rewinding to ${fmt(target)}…` : 'Starting engine…');
     const low = lowQuality();
-    [W, H] = low ? LOW_SIZE : [1280, 720];
     S.lowNow = low;
+    // Left alone, the engine draws at the size the canvas is shown at: a small piece of the map with
+    // everything huge on a phone, and several times the pixels of 1280x720 on a large monitor, which
+    // a modest graphics card does not keep up with. So the picture has a size of its own: 1280 wide
+    // (960 in low quality) in the shape of the place it is shown in, and the page scales it to fit.
+    // Only "high" draws every pixel of a place wider than that.
+    const shownW = el.stage.clientWidth || 1280, shownH = el.stage.clientHeight || 720;
+    W = low ? LOW_WIDTH : quality.chosen === 'high' ? Math.max(1280, shownW) : 1280;
+    H = Math.max(360, Math.min(W, 2 * Math.round(W * shownH / shownW / 2)));
     const canvas = document.createElement('canvas');
     canvas.id = 'canvas'; canvas.width = W; canvas.height = H;
-    // The engine draws at the size the canvas is shown at, and shows as much of the world as fits in
-    // those pixels: on a phone that is a small piece of the map, with everything huge. So where the
-    // picture is shown smaller than its own size (and always in low quality, which is about drawing
-    // fewer pixels than a large screen has) the canvas is given its own size while the engine
-    // starts: the engine keeps to it, and the page scales the picture to fit.
-    if (low || el.stage.clientWidth < W) { canvas.style.width = `${W}px`; canvas.style.height = `${H}px`; }
+    // given its own size while the engine starts, the engine keeps to it
+    canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
     // the engine would grab the mouse (pointer lock) to move its camera; the camera follows the action on its own
     canvas.requestPointerLock = () => Promise.resolve();
     el.stage.prepend(canvas);
@@ -160,7 +163,7 @@ async function boot(target = 0) {
 // effects, weather flakes, splash droplets. (Not the half-size land: the Freezer's ice depends on it,
 // and a game would go another way than it was played.)
 const LOW_QUALITY = 0x004 | 0x008 | 0x010 | 0x020 | 0x040 | 0x100;
-const LOW_SIZE = [960, 540];
+const LOW_WIDTH = 960;
 // what draws the picture: a graphics card, or the processor when the browser has none to use
 const gpu = (() => {
   try {
@@ -180,7 +183,7 @@ $('quality').onchange = (e) => {
   quality.chosen = e.target.value; localStorage.setItem('hw-quality', quality.chosen);
   e.target.blur();
   // the engine takes its quality at the start: start it again at this moment
-  if (S.demo && S.M && !S.booting && lowQuality() !== S.lowNow) boot(ticksNow());
+  if (S.demo && S.M && !S.booting) boot(ticksNow());
 };
 
 // Frames drawn in the last seconds, while the game plays at a speed where every frame is drawn.
@@ -193,12 +196,12 @@ function measure(now) {
   if (f.length < 2 || now - f[0] < 1500) return;
   PERF.fps = (f.length - 1) * 1000 / (now - f[0]);
   if (PERF.shown) $('perf').textContent = `${PERF.fps.toFixed(0)} fps · ${S.canvas ? S.canvas.width : W}×${S.canvas ? S.canvas.height : H}${S.lowNow ? ' · low quality' : ''}\n${gpu.name.slice(0, 70)}`;
-  // under 20 frames a second for five seconds in a row is not keeping up
-  if (PERF.fps >= 20) { PERF.slowSince = 0; return; }
+  // under 28 frames a second for five seconds in a row is not keeping up
+  if (PERF.fps >= 28) { PERF.slowSince = 0; return; }
   PERF.slowSince ||= now;
   if (now - PERF.slowSince < 5000) return;
   PERF.slowSince = 0;
-  if (!PERF.reported) { PERF.reported = true; report({ type: 'slow', fps: Math.round(PERF.fps), low: !!S.lowNow, ...machine(), ...(S.game ? { demo: S.game.id } : {}) }); }
+  if (!PERF.reported) { PERF.reported = true; report({ type: 'slow', fps: Math.round(PERF.fps), low: !!S.lowNow, size: `${W}x${H}`, ...machine(), ...(S.game ? { demo: S.game.id } : {}) }); }
   if (S.lowNow || quality.chosen !== 'auto') {
     if (!PERF.told && !S.lowNow) { PERF.told = true; setStatus('The game is not running smoothly on this computer: “quality: low” may help.'); }
     return;
@@ -208,7 +211,7 @@ function measure(now) {
   if (ticksNow() < 4 * 60000) { setStatus('The game was not running smoothly: switched to low quality.'); boot(ticksNow()); }
   else if (!PERF.told) { PERF.told = true; setStatus('The game is not running smoothly on this computer: “quality: low” may help (the next game starts in it).'); }
 }
-const machine = () => ({ gpu: gpu.name.slice(0, 80), cores: navigator.hardwareConcurrency || 0 });
+const machine = () => ({ gpu: gpu.name.slice(0, 80), cores: navigator.hardwareConcurrency || 0, screen: `${screen.width}x${screen.height}@${Math.round((devicePixelRatio || 1) * 100) / 100}` });
 function togglePerf() {
   PERF.shown = !PERF.shown;
   $('perf').hidden = !PERF.shown;

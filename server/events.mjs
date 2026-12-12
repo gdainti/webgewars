@@ -38,7 +38,8 @@ export function createEvents({ notify, demoName }) {
   const machine = (b) => {
     const gpu = typeof b.gpu === 'string' ? b.gpu.replace(/[^\w .,()\/+-]/g, '').trim().slice(0, 80) : '';
     const cores = Number.isInteger(b.cores) && b.cores > 0 && b.cores <= 1024 ? b.cores : 0;
-    return gpu || cores ? `\n${[gpu, cores ? `${cores} cores` : ''].filter(Boolean).join(' · ')}` : '';
+    const screen = typeof b.screen === 'string' && /^\d{2,5}x\d{2,5}@\d(\.\d{1,2})?$/.test(b.screen) ? `screen ${b.screen}` : '';
+    return gpu || cores || screen ? `\n${[gpu, cores ? `${cores} cores` : '', screen].filter(Boolean).join(' · ')}` : '';
   };
 
   function report(b) {
@@ -53,7 +54,7 @@ export function createEvents({ notify, demoName }) {
       // the game does not run smoothly there: under 20 frames a second for a while
       case 'slow': {
         if (!Number.isInteger(b.fps) || b.fps < 0 || b.fps > 1000) return { ok: false, error: 'slow needs fps' };
-        notify(`🐢 Slow playback for ${who(visitor)}: ${b.fps} fps${b.low === true ? ' in low quality' : ''}${name ? `, ${name}` : ''}${machine(b)}`);
+        notify(`🐢 Slow playback for ${who(visitor)}: ${b.fps} fps${typeof b.size === 'string' && /^\d{2,5}x\d{2,5}$/.test(b.size) ? ` at ${b.size}` : ''}${b.low === true ? ' in low quality' : ''}${name ? `, ${name}` : ''}${machine(b)}`);
         return { ok: true };
       }
       case 'closed': {
