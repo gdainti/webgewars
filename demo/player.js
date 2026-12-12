@@ -130,6 +130,7 @@ async function boot(target = 0) {
       canvas,
       locateFile: (p) => 'demo/engine/' + p,
       print: logLine, printErr: logLine,
+      onHWEvent: (kind) => { if (kind === 1) S.turnStarted = true; },   // a turn starts: see keyframe()
       // keep the engine's own key bindings (pause, quit…) out of the page: the player has its own controls
       preRun: [(m) => { if (m.ENV) m.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = '#hw-no-keyboard'; }],
     });
@@ -307,10 +308,20 @@ function seek(t) {
 
 // One keyframe per KEYFRAME_TICKS of game time: after a restore at most that much is replayed.
 const KEYFRAME_TICKS = 90000;
+// Taking one copies the engine's memory, which holds the picture still for a moment (some 0.2 s).
+// While the game is being watched that is put off to the start of the next turn, where nothing
+// moves yet; a turn that goes on and on does not put it off for ever.
 function keyframe(M) {
+  const atTurn = S.turnStarted;
+  S.turnStarted = false;
   if (!S.kf || M._hwengine_HW_GameState() !== HW_STATE.game) return;
   const tick = M._hwengine_HW_GameTicks();
-  if (S.kf.due(tick)) S.kf.capture(tick);
+  if (!S.kf.due(tick)) return;
+  if (S.seekTarget == null && !S.paused && !atTurn) {
+    const last = S.kf.ticks().at(-1) ?? 0;
+    if (tick - last < KEYFRAME_TICKS * 2) return;
+  }
+  S.kf.capture(tick);
 }
 
 // ---------------------------------------------------------------- UI state
