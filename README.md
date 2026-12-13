@@ -176,9 +176,11 @@ when it is missing, unreadable or looks different, the player works without it.
 
 ### Owner
 
-- With `ADMIN_TOKEN` set on the server, a browser marked `localStorage.admin = 'true'` shows a ✕ on
-  each game and can delete any media. The first delete asks for the token and keeps it in local
-  storage. A deleted game goes with its analysis and media and is not accepted again.
+- With `ADMIN_TOKEN` set on the server, a browser that has that token in its local storage as
+  `admin` (in the console: `localStorage.admin = '<the token>'`) shows a ✕ on each game and can
+  delete any media. Each delete asks to confirm; the token is never asked for. `admin = 'true'`
+  is no token and counts for nothing. A deleted game goes with its analysis and media and is not
+  accepted again.
 - Such a browser sends no events to the events chat and its uploads produce no message.
 
 ## The engine build (`wasm/`)
@@ -255,7 +257,7 @@ in production, the server posts: the container starting, a demo added (several a
 message), a demo playing (once per demo per page visit), and the page closed with how long it was
 open. The browser sends facts to `POST /api/events`; `server/events.mjs` writes every message.
 Visitors show as a random 6-character id kept in their browser.
-A browser with `admin` set to `true` in its local storage (in the console: `localStorage.admin = 'true'`) sends no
+A browser with the admin token in its local storage (see Owner) sends no
 events and its uploads produce no message; meant for the owner's own browsers.
 
 ## JavaScript port (`port.html`, `src/`)

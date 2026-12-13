@@ -86,11 +86,12 @@ function overlay(text, { error = false, buttons = [] } = {}) {
 
 let endText = 'The mission is over.';
 // A game started here is told to the events chat as facts (which mission; or style, theme and
-// players), from which the server writes the message. The owner's browser (localStorage admin =
-// true) tells nothing, as on the demo page.
+// players), from which the server writes the message. The owner's browser (the admin token in
+// local storage, see player.js) tells nothing, as on the demo page.
 function report(what) {
   try {
-    if (localStorage.getItem('admin') === 'true') return;
+    const admin = (localStorage.getItem('admin') || '').trim();
+    if (admin && admin !== 'true' && admin !== 'false') return;
     let visitor = localStorage.getItem('hw-visitor');
     if (!/^[0-9a-z]{6}$/.test(visitor || '')) { visitor = Math.random().toString(36).slice(2, 8).padEnd(6, '0'); localStorage.setItem('hw-visitor', visitor); }
     const body = JSON.stringify({ type: 'game', ...what, visitor });

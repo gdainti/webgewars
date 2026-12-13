@@ -619,7 +619,7 @@ function openShot(game, i, isVideo = false) {
   $('lightbox-info').textContent = `${game !== S.game ? dateFmt.format(new Date(game.date)) + ' · ' : ''}${fmt(item.tick)}${isVideo ? ` · ${fmt(item.seconds * 1000)} long` : ''}${item.addedAt ? ' · taken ' + dateFmt.format(new Date(item.addedAt)) : ''}`;
   const dl = $('lightbox-dl'); dl.href = url; dl.download = isVideo ? shotName(game, item).replace(/\.png$/, '.webm') : shotName(game, item);
   $('lightbox-go').textContent = game === S.game ? 'Go to this moment' : 'Open the game at this moment';
-  $('lightbox-del').hidden = !(item.mine || (isAdmin() && localStorage.getItem('admin-token')));
+  $('lightbox-del').hidden = !(item.mine || isAdmin());
   el.lightbox.hidden = false;
 }
 function closeShot() {
@@ -645,7 +645,7 @@ $('lightbox-del').onclick = async () => {
   if (!shown) return;
   const { game, item } = shown, isVideo = item.seconds != null;
   if (!confirm(`Delete this ${isVideo ? 'video' : 'screenshot'} for everyone?`)) return;
-  const headers = isAdmin() && localStorage.getItem('admin-token') ? { 'X-Admin-Token': localStorage.getItem('admin-token') } : {};
+  const headers = isAdmin() ? { 'X-Admin-Token': adminToken() } : {};
   try {
     await api(`demos/${game.id}/${isVideo ? 'videos' : 'shots'}/${item.file}`, { method: 'DELETE', headers });
     if (isVideo) game.videos = game.videos.filter((x) => x !== item); else game.shots = game.shots.filter((x) => x !== item);
@@ -1150,22 +1150,19 @@ async function followLink() {
 }
 addEventListener('hashchange', () => { if (!S.game || !location.hash.includes(S.game.id.slice(0, 16))) followLink(); });
 
-// The owner's browser (localStorage admin = true) can delete a game. The server checks a token,
-// asked for once and kept in local storage; being marked admin alone deletes nothing.
+// The owner's browser (localStorage admin = the server's ADMIN_TOKEN) can delete a game: asked to
+// confirm each time, never for the token. The server checks the token; a wrong one deletes nothing.
 async function deleteFromLibrary(game) {
+  if (!isAdmin()) return;
   if (!confirm(`Delete the game of ${dateFmt.format(new Date(game.date))} for everyone?\nIts screenshots and videos go too, and the file will not be accepted again.`)) return;
-  let token = localStorage.getItem('admin-token');
-  if (!token) { token = (prompt('Admin token (ADMIN_TOKEN on the server):') || '').trim(); if (!token) return; }
   try {
-    await api(`demos/${game.id}`, { method: 'DELETE', headers: { 'X-Admin-Token': token } });
-    localStorage.setItem('admin-token', token);
+    await api(`demos/${game.id}`, { method: 'DELETE', headers: { 'X-Admin-Token': adminToken() } });
     S.games = S.games.filter((g) => g !== game);
     if (S.game === game || S.opening === game) closeGame();
     setStatus('Game deleted.');
     renderGames(); renderShots(); loadSeasons();
   } catch (e) {
-    if (/token/.test(e.message)) localStorage.removeItem('admin-token');
-    setStatus(`Could not delete the game: ${e.message}`, true);
+    setStatus(/token/.test(e.message) ? 'Could not delete the game: the token in this browser\'s local storage (admin) is not the server\'s ADMIN_TOKEN.' : `Could not delete the game: ${e.message}`, true);
   }
 }
 
@@ -1362,9 +1359,18 @@ loadLibrary();
 
 // ---------------------------------------------------------------- events chat (server/events.mjs)
 
-// The site's owner marks their own browser with localStorage admin = true: what they do there is
-// not reported to the events chat. Read each time, so setting it works without a reload.
-const isAdmin = () => { try { return localStorage.getItem('admin') === 'true'; } catch (e) { return false; } };
+// The site's owner puts the server's ADMIN_TOKEN in their own browser's local storage as `admin`:
+// that browser can delete games and media, and what is done there is not reported to the events
+// chat. The older mark, admin = true, is no token and counts for nothing.
+// Read each time, so setting it works without a reload.
+const adminToken = () => { try { const t = (localStorage.getItem('admin') || '').trim(); return t && t !== 'true' && t !== 'false' ? t : ''; } catch (e) { return ''; } };
+const isAdmin = () => adminToken() !== '';
+// a browser set up the earlier way (admin = true, the token kept apart) is moved over once
+try {
+  const old = (localStorage.getItem('admin-token') || '').trim();
+  if (old && localStorage.getItem('admin') === 'true') localStorage.setItem('admin', old);
+  localStorage.removeItem('admin-token');
+} catch (e) { /* no storage */ }
 const openedAt = Date.now();
 function report(event) {
   if (isAdmin()) return;
