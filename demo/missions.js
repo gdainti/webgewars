@@ -1,6 +1,13 @@
 // The challenges and scenarios that come with the game: [title, script]. Their scripts bring the map,
 // the teams and the weapons themselves.
 const C = 'Missions/Challenge/', S = 'Missions/Scenario/';
+export const TRAINING = [
+  ['Basic Movement Training', 'Missions/Training/Basic_Training_-_Movement.lua'],
+  ['Basic Bazooka Training', 'Missions/Training/Basic_Training_-_Bazooka.lua'],
+  ['Basic Grenade Training', 'Missions/Training/Basic_Training_-_Grenade.lua'],
+  ['Basic Rope Training', 'Missions/Training/Basic_Training_-_Rope.lua'],
+  ['Basic Flying Saucer Training', 'Missions/Training/Basic_Training_-_Flying_Saucer.lua'],
+];
 export const CHALLENGES = [
   ['Target Practice: Bazooka (easy)', C + 'Target_Practice_-_Bazooka_easy.lua'],
   ['Target Practice: Bazooka (hard)', C + 'Target_Practice_-_Bazooka_hard.lua'],

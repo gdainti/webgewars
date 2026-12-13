@@ -2,17 +2,11 @@
 // The mission is started the way the game's frontend starts it (mission.js); from then on the engine
 // takes the keyboard and the mouse itself, as in the desktop game.
 import { missionSetup, gameSetup, THEMES, STYLES } from './mission.js';
-import { CHALLENGES, SCENARIOS, CAMPAIGNS, campaignMissions, savedVars } from './missions.js';
+import { TRAINING, CHALLENGES, SCENARIOS, CAMPAIGNS, campaignMissions, savedVars } from './missions.js';
 
 // [group, [[title, script], …]]: the missions that come with the game and run here
 const MISSIONS = [
-  ['Training', [
-    ['Basic Movement Training', 'Missions/Training/Basic_Training_-_Movement.lua'],
-    ['Basic Bazooka Training', 'Missions/Training/Basic_Training_-_Bazooka.lua'],
-    ['Basic Grenade Training', 'Missions/Training/Basic_Training_-_Grenade.lua'],
-    ['Basic Rope Training', 'Missions/Training/Basic_Training_-_Rope.lua'],
-    ['Basic Flying Saucer Training', 'Missions/Training/Basic_Training_-_Flying_Saucer.lua'],
-  ]],
+  ['Training', TRAINING],
   ['Challenges', CHALLENGES],
   ['Scenarios', SCENARIOS],
 ];
@@ -30,7 +24,7 @@ for (const [group, list] of MISSIONS) {
     const b = document.createElement('button');
     b.textContent = title;
     // what the mission keeps (a high score) is kept under its script
-    b.onclick = () => start(title, () => missionSetup(script), 'The mission is over.', 'm:' + script);
+    b.onclick = () => start(title, () => missionSetup(script), 'The mission is over.', 'm:' + script, { mission: script });
     el.missions.append(b);
   }
 }
@@ -45,7 +39,7 @@ for (const campaign of CAMPAIGNS) {
   for (const m of list) {
     const b = document.createElement('button');
     b.textContent = (m.won ? '✓ ' : '') + m.title;
-    b.onclick = () => start(m.title, () => missionSetup(m.script), 'The mission is over.', scope);
+    b.onclick = () => start(m.title, () => missionSetup(m.script), 'The mission is over.', scope, { mission: m.script });
     el.missions.append(b);
   }
   if (list.length > 1 || done) {
@@ -76,7 +70,7 @@ $('g-start').onclick = () => {
   const teams = [...Array.from({ length: humans }, () => ({ kind: 'human' })), ...Array.from({ length: bots }, () => ({ kind: 'bot', level: Number(choice.level) }))];
   const theme = choice.theme || THEMES[Math.floor(Math.random() * THEMES.length)];
   const name = STYLES.find(([script]) => script === choice.style)[1];
-  start(`${name} on ${theme}`, () => gameSetup({ theme, style: choice.style, teams, hogs: Number(choice.hogs) }), 'The game is over.');
+  start(`${name} on ${theme}`, () => gameSetup({ theme, style: choice.style, teams, hogs: Number(choice.hogs) }), 'The game is over.', null, { style: choice.style, theme, humans, bots });
 };
 
 function overlay(text, { error = false, buttons = [] } = {}) {
@@ -91,8 +85,23 @@ function overlay(text, { error = false, buttons = [] } = {}) {
 }
 
 let endText = 'The mission is over.';
-async function start(title, setup, ended = 'The mission is over.', scope = null) {
+// A game started here is told to the events chat as facts (which mission; or style, theme and
+// players), from which the server writes the message. The owner's browser (localStorage admin =
+// true) tells nothing, as on the demo page.
+function report(what) {
+  try {
+    if (localStorage.getItem('admin') === 'true') return;
+    let visitor = localStorage.getItem('hw-visitor');
+    if (!/^[0-9a-z]{6}$/.test(visitor || '')) { visitor = Math.random().toString(36).slice(2, 8).padEnd(6, '0'); localStorage.setItem('hw-visitor', visitor); }
+    const body = JSON.stringify({ type: 'game', ...what, visitor });
+    if (navigator.sendBeacon && navigator.sendBeacon('api/events', body)) return;
+    fetch('api/events', { method: 'POST', body, keepalive: true }).catch(() => {});
+  } catch (e) { /* no storage, no network: the game starts all the same */ }
+}
+
+async function start(title, setup, ended = 'The mission is over.', scope = null, what = null) {
   endText = ended;
+  if (what) report(what);
   // values the scripts keep between games: a campaign's are shared by its missions (kind 0), a
   // mission's own are its high scores (kind 1)
   const vars = scope ? savedVars(scope) : null, own = scope && scope.startsWith('c:') ? savedVars('m:' + title) : vars;
