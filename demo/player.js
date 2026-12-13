@@ -364,7 +364,7 @@ function setControls(enabled) {
 }
 setControls(false);
 
-el.play.onclick = () => { if (S.over) { S.paused = false; seek(0); } else S.paused = !S.paused; };
+el.play.onclick = () => { if (S.over) { S.paused = false; seek(0); } else S.paused = !S.paused; if (!S.paused && S.M) saidPlaying(S.game); };
 el.restart.onclick = () => seek(0);
 el.back.onclick = () => seek(ticksNow() - 10000);
 el.fwd.onclick = () => seek((S.seekTarget ?? ticksNow()) + 10000);
@@ -910,7 +910,15 @@ function closeGame() {
   showTab('games');
 }
 
-async function openGame(game) {
+// "Demo playing" is said when somebody starts a game themselves: by picking it, or by pressing play.
+// A game the page opens on its own (the link in the address, so every reload too) says nothing.
+function saidPlaying(game) {
+  if (!game || S.reported.has(game.id)) return;
+  S.reported.add(game.id);
+  report({ type: 'playing', demo: game.id, ...machine() });
+}
+
+async function openGame(game, { byPage = false } = {}) {
   try {
     S.opening = game;
     const bytes = await loadBytes(game);
@@ -941,7 +949,7 @@ async function openGame(game) {
     if (S.game !== game) return;
     setControls(true);
     await boot(S.wanted || 0);
-    if (S.game === game && !S.reported.has(game.id)) { S.reported.add(game.id); report({ type: 'playing', demo: game.id, ...machine() }); }
+    if (S.game === game && !byPage) saidPlaying(game);
   } catch (e) {
     overlay('');
     setStatus(String(e && e.message || e), true);
@@ -1136,7 +1144,7 @@ async function followLink() {
   const game = S.games.find((g) => g.id.startsWith(id));
   if (!game) { setStatus('The game this link points to is not in the library (any more).', true); return false; }
   const t = Number(h.get('t'));
-  await openGame(game);
+  await openGame(game, { byPage: true });
   if (S.game === game && S.M && Number.isFinite(t) && t > 0) { S.paused = true; seek(t * 1000); }
   return true;
 }
