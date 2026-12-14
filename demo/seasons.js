@@ -362,7 +362,7 @@ export function renderSeasons(v) {
   cards.push(`<div class="card"><h3>All time</h3><p class="big">${v.totals.games} games · ${v.totals.seasons} seasons</p>`
     + `<p class="dim">${v.totals.first ? `${day(v.totals.first)} – ${day(v.totals.last)}` : ''} · ${plural(v.totals.withDemo, 'game')} with a demo here</p>`
     + '<div class="scroll"><table><tr><th class="l">Player</th><th>Wins</th><th>Share</th><th>Seasons won</th><th>Best run</th><th>Now</th><th class="l" title="The last ten decided games, oldest first">Last 10</th></tr>'
-    + v.allTime.map((p, i) => `<tr><td class="l">${i + 1}. ${pl(p.player)}</td><td${i === 0 ? ' class="best"' : ''}>${p.wins}</td><td>${pct(p.share)}</td><td>${p.seasonsWon}</td><td>${p.bestStreak}</td>`
+    + v.allTime.map((p, i) => `<tr><td class="l who">${i + 1}. ${pl(p.player)}</td><td${i === 0 ? ' class="best"' : ''}>${p.wins}</td><td>${pct(p.share)}</td><td>${p.seasonsWon}</td><td>${p.bestStreak}</td>`
       + `<td>${p.currentStreak || '<span class="dim">·</span>'}</td><td class="l form">${p.form.map((w) => `<i class="${w ? 'w' : ''}" title="${w ? 'won' : 'did not win'}"></i>`).join('')}</td></tr>`).join('')
     + '</table></div></div>');
 

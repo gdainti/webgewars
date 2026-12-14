@@ -203,6 +203,9 @@ th { color: var(--dim); font-weight: 500; font-size: 12px; }
 th:first-child, td:first-child { text-align: left; }
 td.l, th.l { text-align: left; white-space: normal; }
 td.l .tname { white-space: nowrap; }
+/* a row of form dots, or a place and a name, stays on one line: wrapped, the dots stood in a column
+   and made every row ten lines tall on a phone (the table scrolls sideways instead) */
+td.form, td.who { white-space: nowrap; }
 tr.dead td { opacity: .55; } td.best { color: var(--accent); font-weight: 600; }
 .tname { display: inline-flex; align-items: center; gap: 6px; }
 .scroll { overflow-x: auto; }
@@ -223,6 +226,8 @@ tr.dead td { opacity: .55; } td.best { color: var(--accent); font-weight: 600; }
   #transport button, #transport select { padding: 7px 10px; }
   #seekrow { height: 32px; }
   .seasonsbar { flex-wrap: wrap; } #seasons { padding: 0 10px 40px; }
+  /* on a narrow screen a table's rows stay one line tall and the table scrolls sideways */
+  #seasons td.l, #seasons th.l { white-space: nowrap; }
 }
 .form.duel i.b { background: #ff9c3a; border-color: #ff9c3a; }
 i.key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 8px; background: var(--accent); } i.key.b { background: #ff9c3a; }
