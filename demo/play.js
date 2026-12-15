@@ -170,12 +170,14 @@ const toMenu = () => location.reload();
 
 // Esc: the game holds the mouse while it is played (the mouse moves the camera and the aim cursor),
 // and the browser gives it back on Esc. That, or Esc with the mouse free, or the Menu button, stops
-// the mission on a pause screen where the cursor is the normal one. Esc there leaves the mission.
+// the mission on a pause screen where the cursor is the normal one. Esc there goes on with the
+// game; leaving it is a button to click.
+let pausedAt = 0;
 function pause() {
   if (!M || over || paused) return;
-  paused = true;
+  paused = true; pausedAt = performance.now();
   document.exitPointerLock?.();
-  overlay('Paused', { buttons: [['Continue', resume], ['Quit to the menu  (Esc)', toMenu]] });
+  overlay('Paused', { buttons: [['Continue  (Esc)', resume], ['Quit to the menu', toMenu]] });
 }
 function resume() {
   if (!paused) return;
@@ -190,7 +192,9 @@ el.quit.onclick = pause;
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) pause(); });
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !M) return;
-  if (over || paused) toMenu(); else pause();
+  if (over) return toMenu();
+  // the Esc that gave the mouse back and paused the game may also arrive here: it is not a second one
+  if (!paused) pause(); else if (performance.now() - pausedAt > 300) resume();
 }, true);
 addEventListener('blur', pause);
 
