@@ -1,7 +1,7 @@
 // Training missions, played in the same WebAssembly build of the engine the demo player uses.
 // The mission is started the way the game's frontend starts it (mission.js); from then on the engine
 // takes the keyboard and the mouse itself, as in the desktop game.
-import { missionSetup, gameSetup, THEMES, STYLES } from './mission.js';
+import { missionSetup } from './mission.js';
 import { TRAINING, CHALLENGES, SCENARIOS, CAMPAIGNS, campaignMissions, savedVars } from './missions.js';
 
 // [group, [[title, script], …]]: the missions that come with the game and run here
@@ -49,29 +49,6 @@ for (const campaign of CAMPAIGNS) {
     el.missions.append(reset);
   }
 }
-
-// ---- single player: you (or several players at this keyboard) and bots
-const remembered = (() => { try { return JSON.parse(localStorage.getItem('hw-game') || '{}'); } catch (e) { return {}; } })();
-const field = { style: $('g-style'), theme: $('g-theme'), humans: $('g-humans'), bots: $('g-bots'), level: $('g-level'), hogs: $('g-hogs') };
-field.style.innerHTML = STYLES.map(([script, name]) => `<option value="${script}">${name}</option>`).join('');
-field.theme.innerHTML = '<option value="">Random</option>' + THEMES.map((t) => `<option>${t}</option>`).join('');
-for (const [k, input] of Object.entries(field)) if (remembered[k] != null && [...input.options].some((o) => o.value === String(remembered[k]))) input.value = remembered[k];
-function gameNote() {
-  const teams = Number(field.humans.value) + Number(field.bots.value);
-  $('g-note').textContent = teams < 2 ? 'A game needs at least two teams.' : teams > 8 ? 'At most eight teams.' : Number(field.humans.value) > 1 ? 'Players take turns at the same keyboard and mouse.' : '';
-  $('g-start').disabled = teams < 2 || teams > 8;
-}
-for (const input of Object.values(field)) input.onchange = gameNote;
-gameNote();
-$('g-start').onclick = () => {
-  const choice = Object.fromEntries(Object.entries(field).map(([k, input]) => [k, input.value]));
-  try { localStorage.setItem('hw-game', JSON.stringify(choice)); } catch (e) { /* not remembered */ }
-  const humans = Number(choice.humans), bots = Number(choice.bots);
-  const teams = [...Array.from({ length: humans }, () => ({ kind: 'human' })), ...Array.from({ length: bots }, () => ({ kind: 'bot', level: Number(choice.level) }))];
-  const theme = choice.theme || THEMES[Math.floor(Math.random() * THEMES.length)];
-  const name = STYLES.find(([script]) => script === choice.style)[1];
-  start(`${name} on ${theme}`, () => gameSetup({ theme, style: choice.style, teams, hogs: Number(choice.hogs) }), 'The game is over.', null, { style: choice.style, theme, humans, bots });
-};
 
 function overlay(text, { error = false, buttons = [] } = {}) {
   el.overlay.style.display = text ? 'flex' : 'none';

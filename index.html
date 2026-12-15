@@ -48,21 +48,8 @@
   <p>Hedgewars in the browser: the original game engine, compiled to WebAssembly.</p>
   <div class="cols">
     <section>
-      <h2>Single player</h2>
-      <div class="form">
-        <label>Game <select id="g-style"></select></label>
-        <label>Map theme <select id="g-theme"></select></label>
-        <label>Players at this keyboard <select id="g-humans"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
-        <label>Bot teams <select id="g-bots"><option>0</option><option selected>1</option><option>2</option><option>3</option><option>4</option></select></label>
-        <label>Bot strength <select id="g-level"><option value="1">1 · weakest</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5 · strongest</option></select></label>
-        <label>Hedgehogs per team <select id="g-hogs"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
-      </div>
-      <button id="g-start">Start the game</button>
-      <p id="g-note" class="note"></p>
-      <div class="sep"></div>
       <button onclick="location.href='demo.html'">Demo player and seasons</button>
-    </section>
-    <section>
+      <div class="sep"></div>
       <h2>Missions</h2>
       <div id="missions"></div>
     </section>
@@ -70,7 +57,7 @@
   <div id="keys">
     <b>← →</b> walk &nbsp;·&nbsp; <b>↑ ↓</b> aim &nbsp;·&nbsp; <b>Space</b> hold to charge, release to fire<br>
     <b>Enter</b> jump &nbsp;·&nbsp; <b>Backspace</b> high jump &nbsp;·&nbsp; <b>right click</b> weapons &nbsp;·&nbsp; <b>1–5</b> timer<br>
-    The game holds the mouse while you play. <b>Esc</b> pauses and frees it; <b>Esc</b> again quits to this menu.
+    The game holds the mouse while you play. <b>Esc</b> pauses and frees it; <b>Esc</b> again goes on with the game.
   </div>
   <a href="port.html">the earlier JavaScript port of the training</a>
 </div>

@@ -5,8 +5,7 @@ Demo link: [https://webgewars.gdainti.com/](https://webgewars.gdainti.com/)
 [Hedgewars](https://hedgewars.org) (GPLv2) in the browser: the original 1.0.0 engine compiled to
 WebAssembly, used to play the game and to replay, analyse and share recorded games.
 
-- **Play** (`index.html`): single player against the engine's bots, hotseat, and the missions that
-  come with the game.
+- **Play** (`index.html`): the missions that come with the game.
 - **Demo player** (`demo.html`): a shared library of recorded games (`.hwd`) with replay, seeking,
   per-turn lists, statistics, screenshots and video, and seasons and player pages built from the
   group's games table.
@@ -29,16 +28,12 @@ work from any static file server.
 
 The page writes the setup the game's own frontend would send (`demo/mission.js`), starts the engine
 on it and lets the engine take the keyboard and mouse (`demo/play.js`). The game holds the mouse
-while it is played; Esc pauses and frees it, Esc again goes back to the menu.
+while it is played; Esc pauses and frees it, Esc again goes on; quitting is a button on the pause screen.
 
-- **Single player**: one to four players taking turns at one keyboard and up to four bot teams (two
-  to eight teams in all), on a random map of the chosen theme. Choices: style (normal, Highlander,
-  The Specialists, Random Weapon, No Jumping, Gravity), theme, bot strength 1–5 and hedgehogs per
-  team; they are remembered in the browser. Rules are the game's defaults (45 s turns, 100 health,
-  Sudden Death after 15 turns, default weapons).
-  The bots are the engine's own. The original runs their thinking on a thread; this build has none,
-  so they think inside a game step and the picture can stand still for up to a couple of seconds
-  when a bot's turn starts.
+- A regular game against bots or at one keyboard is not offered for now: it did not play right
+  (in The Specialists the next hedgehog could not be chosen). What it needs is kept:
+  `gameSetup` in `demo/mission.js` writes such a game's setup, the engine's bots think inside a
+  game step in this build (it has no threads), and `wasm/test/bots.mjs` runs bots against bots.
 - **Missions** (`demo/missions.js`): the 5 training missions, 15 challenges and 13 scenarios.
 - **Campaigns**: A Classic Fairytale and A Space Adventure. The menu lists the missions unlocked so
   far, worked out as the game's frontend does from the values the scripts save, and marks the ones
