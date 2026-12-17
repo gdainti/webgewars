@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Pinned by digest so every build starts from the same image; Dependabot proposes updates
-FROM node:26-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
+FROM node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 
 # The server has no npm dependencies and the site has no build step: the engine (demo/engine) and
 # the packed game data (demo/data) are committed build products, see README "Demo player".
