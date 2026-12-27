@@ -236,6 +236,7 @@ tr.dead td { opacity: .55; } td.best { color: var(--accent); font-weight: 600; }
 .form.duel i.b { background: #ff9c3a; border-color: #ff9c3a; }
 i.key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 8px; background: var(--accent); } i.key.b { background: #ff9c3a; }
 .awards .award { font-weight: 600; margin-right: 4px; }
+.awards > li.hastip { cursor: help; }
 .story .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 6px; font-size: 13px; }
 .story .plot { position: relative; }
 .story svg { display: block; width: 100%; height: auto; cursor: pointer; }
@@ -251,6 +252,16 @@ i.key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; marg
 .story .deathkey { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); border: 2px solid var(--panel); outline: 1px solid var(--dim); vertical-align: -1px; }
 
 /* the game modes of the by-mode view */
+/* the stats filter: one row per kind of choice */
+.statfilter .frow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 0 0 7px; }
+.statfilter .flabel { width: 62px; flex: none; color: var(--dim); font-size: 13px; }
+.statfilter .tab { padding: 3px 10px; border: 1px solid var(--line); border-radius: 14px; background: none; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.statfilter .tab:hover { border-color: var(--dim); }
+.statfilter .tab.on { border-color: var(--accent); color: var(--accent); }
+.statfilter details.frow { display: block; }
+.statfilter details.frow > summary { cursor: pointer; display: flex; align-items: center; gap: 5px; margin-bottom: 5px; list-style: none; }
+.statfilter details.frow[open] > .tab { margin: 0 5px 5px 0; }
+.statfilter p { margin: 4px 0 0; }
 .modes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .modes .tab { padding: 4px 10px; border: 1px solid var(--line, #334); border-radius: 14px; text-decoration: none; }
 .modes .tab.on { border-color: var(--accent); color: var(--accent); }

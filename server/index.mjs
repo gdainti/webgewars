@@ -21,6 +21,7 @@
 //   GET  /v-:game16-:stamp           a recording's own page to share (preview tags for chats), ….png its picture
 //   GET  /p-:game16-:stamp           a screenshot's own page to share
 //   GET  /api/seasons                the games table as seasons, standings and all-time numbers; null without a table
+//   GET  /api/stats?mode=&seasons=&years=&maps=  the stats of the games a filter picks (server/stats.mjs)
 //   DELETE /api/demos/:id            the owner only (header X-Admin-Token = ADMIN_TOKEN): removes the game for good
 //   DELETE /api/demos/:id/shots/:file, …/videos/:file   by the browser that made it (X-Media-Key) or the owner
 //   POST /api/events                 facts for the events chat (see events.mjs)
@@ -39,6 +40,7 @@ import { demoFacts, digest, performance } from './digest.mjs';
 import { createAnalyzer, ANALYSIS_VERSION } from './analyzer.mjs';
 import { protocolFromName, isSupported, DEFAULT_PROTOCOL, DETECT_ORDER } from '../demo/versions.js';
 import { movePrints, sameGame } from './samegame.mjs';
+import { parseFilter, statsView } from './stats.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -67,10 +69,6 @@ const MIME = {
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.wasm']);
 
-// the games a player needs in a mode to be listed in its numbers
-const MODE_MIN_GAMES = 3;
-// … and the share of the mode's games
-const MODE_MIN_SHARE = 0.1;
 
 export async function createApp({ dataDir, notify = async () => {}, addressHeader = '', log = console.log, table = { get: async () => null }, adminToken = '', analyze = null } = {}) {
   const demoDir = path.join(dataDir, 'demos');
@@ -556,28 +554,17 @@ ${meta.thumb ? `<meta property="og:image" content="${e(`${origin}/g-${m[1]}.png`
       }
       return json(res, 200, view);
     }
-    if (url.pathname === '/api/modes' && req.method === 'GET') {
-      // every analyzed demo, table or not, by its game mode: modes play too differently to add up
-      const byMode = new Map();
+    if (url.pathname === '/api/stats' && req.method === 'GET') {
+      // the stats of the games a filter picks: ?mode=…&seasons=…&years=…&maps=… (server/stats.mjs)
+      const t = await table.get();
+      const all = [];
       for (const meta of demos.values()) {
         const d = await digestOf(meta);
         if (!d) continue;
-        const mode = meta.script || 'No script';
         const stamp = /(\d{4}-\d{2}-\d{2})/.exec(meta.name || '');
-        if (!byMode.has(mode)) byMode.set(mode, []);
-        byMode.get(mode).push({ id: meta.id, day: stamp ? stamp[1] : new Date(Number(meta.date) || 0).toISOString().slice(0, 10), theme: (meta.theme || '').toLowerCase(), season: null, digest: d });
+        all.push({ id: meta.id, mode: meta.script || 'No script', day: stamp ? stamp[1] : new Date(Number(meta.date) || 0).toISOString().slice(0, 10), theme: (meta.theme || '').toLowerCase(), digest: d });
       }
-      const modes = [...byMode].map(([mode, games]) => {
-        // someone who played a few of the games has no numbers worth comparing: per game, one lucky
-        // evening would win every award
-        const minGames = Math.max(MODE_MIN_GAMES, Math.ceil(games.length * MODE_MIN_SHARE));
-        const count = new Map();
-        for (const g of games) for (const t of g.digest.teams) if (t.owner) count.set(t.owner, (count.get(t.owner) || 0) + 1);
-        const perf = performance(games, [...count].filter(([, n]) => n >= minGames).map(([p]) => p));
-        perf.players.sort((a, b) => b.games - a.games);
-        return { mode, games: games.length, minGames, performance: perf };
-      }).sort((a, b) => b.games - a.games);
-      return json(res, 200, { modes });
+      return json(res, 200, statsView(t, matchDemos(t, demos.values()), all, parseFilter(url.searchParams)));
     }
     if (/^\/g-/.test(url.pathname) && (req.method === 'GET' || req.method === 'HEAD')) return gamePage(req, res, url);
     if (/^\/[vp]-/.test(url.pathname) && (req.method === 'GET' || req.method === 'HEAD')) return sharePage(req, res, url);

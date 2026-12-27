@@ -9,7 +9,7 @@ import { buildTurns, computeStats, gameFacts, healthStory, dropRefused, ANALYSIS
 import { ammoName, AMMO } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
-import { renderSeasons, renderPlayer, renderSeasonRecap, renderRivalry, renderModes } from './seasons.js';
+import { renderStats as renderStatsPage, renderPlayer, renderSeasonRecap, renderRivalry } from './seasons.js';
 import { listGames, deleteGame, dateFromName } from './store.js';
 import { weaponTo100, ENGINES, DEFAULT_PROTOCOL, protocolFromName, isSupported, releaseName } from './versions.js';
 
@@ -1272,7 +1272,9 @@ const seasonsEl = $('seasons'), seasonsBody = $('seasons-body'), seasonsBtn = $(
 let seasonsShown = { kind: 'all', id: null };
 function paintSeasons() {
   const v = S.seasons, k = seasonsShown;
-  seasonsBody.innerHTML = k.kind === 'mode' ? (S.modes ? renderModes(S.modes, k.id) : '<p class="dim pad">Adding up every demo…</p>') : !v ? renderSeasons(v) : k.kind === 'player' ? renderPlayer(v, k.id) : k.kind === 'season' ? renderSeasonRecap(v, k.id) : k.kind === 'rivalry' ? renderRivalry(v, k.id) : renderSeasons(v);
+  const none = '<p class="dim pad">There is no games table to show.</p>';
+  seasonsBody.innerHTML = k.kind === 'all' ? renderStatsPage(STATS.data && { ...STATS.data, filter: STATS.filter })
+    : !v ? none : k.kind === 'player' ? renderPlayer(v, k.id) : k.kind === 'season' ? renderSeasonRecap(v, k.id) : k.kind === 'rivalry' ? renderRivalry(v, k.id) : none;
   $('seasons-title').textContent = k.kind === 'player' ? 'Player' : k.kind === 'season' ? 'Season recap' : k.kind === 'rivalry' ? 'Rivalry' : 'Stats';
 }
 async function loadSeasons() {
@@ -1281,14 +1283,39 @@ async function loadSeasons() {
   if (!seasonsEl.hidden) paintSeasons();
   renderGames();   // the season headings of the list use the scores
 }
-// every demo by its game mode, asked for only when that view is opened
-async function loadModes() {
-  try { S.modes = await api('modes'); } catch (e) { console.error(e); }
-  if (!seasonsEl.hidden && seasonsShown.kind === 'mode') paintSeasons();
+// The stats page's filter (server/stats.mjs): a mode ('' for all of them), and any seasons, years and
+// maps. It is in the address (#stats&mode=…&seasons=10,11&years=…&maps=…) and kept for the next visit.
+const STATS = { filter: null, data: null, key: null, asked: null };
+function readStatsFilter(h) {
+  const list = (k) => (h.get(k) || '').split(',').filter(Boolean);
+  return { mode: h.has('mode') ? h.get('mode') : 'The Specialists', seasons: list('seasons').map(Number).filter(Number.isInteger), years: list('years'), maps: list('maps') };
+}
+STATS.filter = (() => { try { return readStatsFilter(new URLSearchParams(localStorage.getItem('hw-stats') || '')); } catch (e) { return readStatsFilter(new URLSearchParams()); } })();
+function statsQuery(f = STATS.filter) {
+  const q = new URLSearchParams({ mode: f.mode });
+  for (const k of ['seasons', 'years', 'maps']) if (f[k].length) q.set(k, f[k].join(','));
+  return q.toString();
+}
+async function loadStats() {
+  const key = statsQuery();
+  STATS.asked = key;
+  try {
+    const data = await api('stats?' + key);
+    if (STATS.asked !== key) return;   // the filter changed meanwhile
+    STATS.data = data; STATS.key = key;
+  } catch (e) { console.error(e); }
+  if (!seasonsEl.hidden && seasonsShown.kind === 'all') paintSeasons();
+}
+function setStatsFilter(f) {
+  STATS.filter = f;
+  try { localStorage.setItem('hw-stats', statsQuery()); } catch (e) { /* private mode */ }
+  try { history.replaceState(null, '', statsAddress()); } catch (e) { /* ignore */ }
+  paintSeasons();
+  loadStats();
 }
 // where the stats were scrolled to when a game was opened from them, by address: Back goes there again
 const statsScroll = new Map();
-const statsAddress = () => (seasonsShown.kind === 'all' ? '#seasons' : `#${seasonsShown.kind}=${encodeURIComponent(seasonsShown.id)}`);
+const statsAddress = () => (seasonsShown.kind === 'all' ? '#stats&' + statsQuery() : `#${seasonsShown.kind}=${encodeURIComponent(seasonsShown.id)}`);
 function showSeasons(show, what, { keepAddress = false } = {}) {
   seasonsEl.hidden = !show;
   if (!show) {
@@ -1303,17 +1330,31 @@ function showSeasons(show, what, { keepAddress = false } = {}) {
   seasonsEl.scrollTop = statsScroll.get(statsAddress()) || 0;
   statsScroll.delete(statsAddress());
   loadSeasons();   // the table may have changed since the page was opened
-  if (seasonsShown.kind === 'mode') loadModes();
+  if (seasonsShown.kind === 'all') loadStats();
 }
 seasonsBtn.onclick = () => showSeasons(seasonsEl.hidden, { kind: 'all', id: null });
 $('seasons-close').onclick = () => showSeasons(false);
 seasonsBody.addEventListener('click', (e) => {
   const say = e.target.closest('[data-comment]');
   if (say) { const row = say.closest('tr').nextElementSibling; row.hidden = !row.hidden; return; }
+  // the stats filter: a mode is one choice; seasons, years and maps are any number of them
+  const fb = e.target.closest('[data-f]');
+  if (fb) {
+    e.preventDefault();
+    const k = fb.dataset.f, v = fb.dataset.v, f = { ...STATS.filter };
+    if (k === 'clear') { f.seasons = []; f.years = []; f.maps = []; }
+    else if (k === 'mode') { f.mode = v; if (v !== 'The Specialists') f.seasons = []; }   // seasons are the table's, of The Specialists
+    else {
+      const val = k === 'seasons' && v !== '' ? Number(v) : v;
+      f[k] = v === '' ? [] : f[k].includes(val) ? f[k].filter((x) => x !== val) : [...f[k], val];
+    }
+    return setStatsFilter(f);
+  }
   const nav = e.target.closest('[data-player], [data-season], [data-rivalry], [data-all], [data-mode]');
   if (nav) {
     e.preventDefault();
-    return showSeasons(true, nav.dataset.mode != null ? { kind: 'mode', id: nav.dataset.mode } : nav.dataset.player ? { kind: 'player', id: nav.dataset.player } : nav.dataset.rivalry ? { kind: 'rivalry', id: nav.dataset.rivalry } : nav.dataset.season ? { kind: 'season', id: nav.dataset.season } : { kind: 'all', id: null });
+    if (nav.dataset.mode != null) { STATS.filter = { ...STATS.filter, mode: nav.dataset.mode }; return showSeasons(true, { kind: 'all', id: null }); }
+    return showSeasons(true, nav.dataset.player ? { kind: 'player', id: nav.dataset.player } : nav.dataset.rivalry ? { kind: 'rivalry', id: nav.dataset.rivalry } : nav.dataset.season ? { kind: 'season', id: nav.dataset.season } : { kind: 'all', id: null });
   }
   const link = e.target.closest('[data-demo]');
   if (!link) return;
@@ -1423,10 +1464,11 @@ function noteGameInAddress(game) { try { history.replaceState(null, '', '#g=' + 
 async function followLink() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (location.hash === '#seasons') { showSeasons(true, { kind: 'all', id: null }); return true; }
+  // the filtered stats; #mode=<name>, the old by-mode address, is that mode with no other filter
+  if (h.has('stats') || h.has('mode')) { STATS.filter = readStatsFilter(h); showSeasons(true, { kind: 'all', id: null }); return true; }
   if (h.get('player')) { showSeasons(true, { kind: 'player', id: h.get('player') }); return true; }
   if (h.get('season')) { showSeasons(true, { kind: 'season', id: h.get('season') }); return true; }
   if (h.get('rivalry')) { showSeasons(true, { kind: 'rivalry', id: h.get('rivalry') }); return true; }
-  if (h.has('mode')) { showSeasons(true, { kind: 'mode', id: h.get('mode') }); return true; }
   const id = h.get('g');
   if (!id || !/^[0-9a-f]{12,64}$/.test(id)) return false;
   const game = S.games.find((g) => g.id.startsWith(id));

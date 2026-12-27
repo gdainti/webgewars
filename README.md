@@ -4,6 +4,7 @@ Demo link: [https://webgewars.gdainti.com/](https://webgewars.gdainti.com/)
 
 [Hedgewars](https://hedgewars.org) (GPLv2) in the browser: the original 1.0.0 engine compiled to
 WebAssembly, used to play the game and to replay, analyse and share recorded games.
+Engine source: [github.com/hedgewars/hw](https://github.com/hedgewars/hw).
 
 - **Play** (`index.html`): the missions that come with the game.
 - **Demo player** (`demo.html`): a shared library of recorded games (`.hwd`) with replay, seeking,
@@ -205,14 +206,20 @@ when it is missing, unreadable or looks different, the player works without it.
   behind a 💬 button.
 - **Season length**: the table keeps a row for every game of a season, empty until it is played, so
   an unfinished season shows how many games are left and what the leaders need.
-- **📊 Stats**, in two halves:
-  - **🏆 Seasons**: all-time standings, facts worth knowing, favourite maps, wins by year, weekday
-    and map, and every season with its games and running score. A game's survivors (the winner's
-    hogs alive at the end) and length come from its demo; the table's notes stand in for games
-    without one, and show on hover where they differ.
-  - **🎮 By game mode** (`#mode=<name>`, `GET /api/modes`): every analyzed demo, in the table or
-    not, one mode at a time, so Highlander numbers do not mix with The Specialists. Players with a
-    tenth of the mode's games (at least 3) are listed.
+- **📊 Stats** (`#stats&mode=…&seasons=…&years=…&maps=…`, `GET /api/stats`, `server/stats.mjs`): a
+  filter on top, and everything below it worked out from the games it picks.
+  - **Mode**: one game mode, or all of them. Modes play too differently to add up, so one is the usual
+    choice; The Specialists is the default.
+  - **Year** and **Map**: any number of them, in every mode. **Season**: any number of them, for The
+    Specialists only, since the seasons are the games table's.
+  - For The Specialists the table's rows that pass show as standings, facts worth knowing, favourite
+    maps, wins by year, weekday and map, and the seasons with their games and running score. A game's
+    survivors (the winner's hogs alive at the end) and length come from its demo; the table's notes
+    stand in for games without one, and show on hover where they differ.
+  - Every mode: awards (hover one for what it means and everyone's number), how they play, records,
+    weapons and, for The Specialists, the specialists compared. These use the analyzed demos that
+    pass, in the table or not. Players with a tenth of those games (at least 3) are listed.
+  - The filter is kept for the next visit. `#seasons` and `#mode=<name>`, the old addresses, still open it.
 - **All games added up**: totals of damage, kills, drowned, damage taken, hogs lost, turns and time
   played; shares of a game's damage and kills, hogs left per win, wins with one hog left, average
   place.

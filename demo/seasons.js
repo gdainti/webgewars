@@ -22,7 +22,7 @@ function insights(v) {
   const out = [];
   const [first, second] = v.allTime;
   if (first) {
-    out.push(`<b>${esc(first.player)}</b> leads all-time with ${plural(first.wins, 'win')} of ${v.totals.decided} decided games (${pct(first.share)})`
+    out.push(`<b>${esc(first.player)}</b> leads with ${plural(first.wins, 'win')} of ${v.totals.decided} decided games (${pct(first.share)})`
       + (second ? `, ${first.wins - second.wins} ahead of ${esc(second.player)}.` : '.'));
   }
   const champs = [...v.allTime].sort((a, b) => b.seasonsWon - a.seasonsWon);
@@ -107,10 +107,6 @@ const card = (title, body, wide = false) => `<div class="card${wide ? ' wide' : 
 const tbl = (head, rows) => `<div class="scroll"><table><tr>${head}</tr>${rows.join('')}</table></div>`;
 const num = (x, d = 0) => (Number.isFinite(x) ? x.toFixed(d) : '–');
 const back = '<p class="crumbs"><a href="#seasons" data-all>← Stats</a></p>';
-const modesLink = (text, mode = '') => `<a href="#mode=${encodeURIComponent(mode)}" data-mode="${esc(mode)}">${text}</a>`;
-// the two halves of the stats: the games table's seasons, and every demo by its game mode
-const statsTabs = (on) => `<p class="modes">${on === 'seasons' ? '<b class="tab on">🏆 Seasons <span class="dim">The Specialists, from the games table</span></b>' : '<a class="tab" href="#seasons" data-all>🏆 Seasons <span class="dim">The Specialists, from the games table</span></a>'}`
-  + `${on === 'modes' ? '<b class="tab on">🎮 By game mode <span class="dim">every demo</span></b>' : modesLink('🎮 By game mode <span class="dim">every demo</span>').replace('<a ', '<a class="tab" ')}</p>`;
 const mmss = (ticks) => { const s = Math.round(ticks / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 // a link that opens the game, at a moment of it when the record has one
 const watch = (r, text) => `<a href="#" data-demo="${esc(r.demo)}"${r.tick != null ? ` data-tick="${r.tick}"` : ''} title="Watch">${text} ▶</a>`;
@@ -193,7 +189,7 @@ function performanceCards(perf, title, note) {
     add(R.shortest, (r) => `Shortest game: ${mmss(r.value)} — ${watch(r, where(r))}`);
     add(R.mostTurns, (r) => `Most turns: ${r.value} — ${watch(r, where(r))}; fewest: ${R.fewestTurns.value} — ${watch(R.fewestTurns, where(R.fewestTurns))}`);
   }
-  if (list.length) cards.push(`<div class="card wide"><h3>Records ${/season \d/.test(title) ? 'of the season' : 'in the demos'}</h3><ul class="facts two">${list.map((x) => `<li>${x}</li>`).join('')}</ul></div>`);
+  if (list.length) cards.push(`<div class="card wide"><h3>${/^How they play/.test(title) ? 'Records' + title.slice('How they play'.length) : `Records ${/season \d/.test(title) ? 'of the season' : 'in the demos'}`}</h3><ul class="facts two">${list.map((x) => `<li>${x}</li>`).join('')}</ul></div>`);
   return cards;
 }
 
@@ -262,36 +258,61 @@ function specialistsCard(perf) {
 
 // ---- awards: who stood out, from a set of games' numbers
 
+// each award with the browser's own hover text (title): what the number is and where everyone stands
+const awardItem = (head, rest, tip) => `<li class="hastip" title="${esc(tip)}"><span class="award">${head}</span> ${rest}</li>`;
 function awards(perf) {
   if (!perf || !perf.games || perf.players.length < 2) return [];
   const P = perf.players, out = [];
-  const give = (icon, title, value, show, { lower = false, min = 0 } = {}) => {
+  const over = `Over the ${plural(perf.games, 'game')} with a demo.`;
+  const give = (icon, title, value, show, { lower = false, min = 0, about = '' } = {}) => {
     const vals = P.map(value), bestV = lower ? Math.min(...vals) : Math.max(...vals);
     if (!Number.isFinite(bestV) || (!lower && bestV <= min) || vals.every((x) => x === bestV)) return;
-    out.push(`<li><span class="award">${icon} ${title}</span> ${P.filter((_, i) => vals[i] === bestV).map((p) => pl(p.player)).join(' and ')} <span class="dim">— ${show(bestV)}</span></li>`);
+    const ranked = P.map((p, i) => ({ p, v: vals[i] })).filter((x) => Number.isFinite(x.v)).sort((a, b) => (lower ? a.v - b.v : b.v - a.v));
+    const tip = `${about} ${lower ? 'The lowest wins.' : 'The highest wins.'}\n${over}\n\n`
+      + ranked.map((x, i) => `${i + 1}. ${x.p.player} — ${show(x.v)} · ${plural(x.p.games, 'game')}`).join('\n');
+    out.push(awardItem(`${icon} ${title}`, `${P.filter((_, i) => vals[i] === bestV).map((p) => pl(p.player)).join(' and ')} <span class="dim">— ${show(bestV)}</span>`, tip));
   };
-  give('🔪', 'The Butcher', (p) => p.damagePerGame, (x) => `${num(x)} damage a game`);
-  give('💀', 'The Executioner', (p) => p.killsPerGame, (x) => `${num(x, 1)} kills a game`);
-  give('🌊', 'The Drowner', (p) => p.waterKills || 0, (x) => `${plural(x, 'enemy', 'enemies')} put in the water`);
-  give('🎯', 'Sharpshooter', (p) => p.hitRate, (x) => `${pct(x)} of turns hurt an enemy`);
-  give('🛡️', 'Hard to hit', (p) => p.takenPerGame, (x) => `${num(x)} damage taken a game`, { lower: true });
-  give('🩸', 'First blood', (p) => p.firstBloods, (x) => plural(x, 'first kill'));
-  give('🏃', 'Front runner', (p) => p.leadShare, (x) => `ahead in damage for ${pct(x)} of a game`);
-  give('⚡', 'Quick draw', (p) => p.secondsPerTurn, (x) => `${num(x)} s a turn`, { lower: true });
-  give('🤔', 'The Thinker', (p) => p.secondsPerTurn, (x) => `${num(x)} s a turn`);
-  give('🤝', 'Friendly fire', (p) => p.ownDamagePerGame, (x) => `${num(x)} damage to the own team a game`);
-  give('🕊️', 'The Pacifist', (p) => p.skips, (x) => plural(x, 'turn') + ' skipped');
-  give('🏭', 'Damage machine', (p) => p.totals.dealt, (x) => `${x} damage in all`);
-  give('⚰️', 'Most kills', (p) => p.totals.kills, (x) => `${x} kills in all`);
-  give('🧹', 'Flawless', (p) => p.flawless, (x) => plural(x, 'win') + ' without losing a hog');
-  give('🦔', 'Last hog standing', (p) => p.lastStand, (x) => plural(x, 'win') + ' with one hog left');
-  give('❤️', 'Keeps them alive', (p) => p.leftPerWin, (x) => `${num(x, 1)} hogs left in a win`);
+  give('🔪', 'The Butcher', (p) => p.damagePerGame, (x) => `${num(x)} damage a game`,
+    { about: 'Damage dealt to enemy hogs, on average per game. Damage to one\'s own hogs does not count.' });
+  give('💀', 'The Executioner', (p) => p.killsPerGame, (x) => `${num(x, 1)} kills a game`,
+    { about: 'Enemy hogs killed, on average per game, drowned ones included.' });
+  give('🌊', 'The Drowner', (p) => p.waterKills || 0, (x) => `${plural(x, 'enemy', 'enemies')} put in the water`,
+    { about: 'Enemy hogs they put in the water, in all the games together.' });
+  give('🎯', 'Sharpshooter', (p) => p.hitRate, (x) => `${pct(x)} of turns hurt an enemy`,
+    { about: 'Share of their turns in which at least one enemy hog lost health.' });
+  give('🛡️', 'Hard to hit', (p) => p.takenPerGame, (x) => `${num(x)} damage taken a game`,
+    { lower: true, about: 'Damage their own hogs took, from anyone or anything, on average per game.' });
+  give('🩸', 'First blood', (p) => p.firstBloods, (x) => plural(x, 'first kill'),
+    { about: 'Games in which they killed the first enemy hog of the game.' });
+  give('🏃', 'Front runner', (p) => p.leadShare, (x) => `ahead in damage for ${pct(x)} of a game`,
+    { about: 'After each turn, who has dealt the most damage to enemies so far is ahead. This is the share of a game\'s turns they were ahead, on average per game.' });
+  const turnTime = 'Average length of their turns: from the start of the turn to the start of the next one, so the aiming, the shot, the retreat and what happens until the next turn begins.';
+  give('⚡', 'Quick draw', (p) => p.secondsPerTurn, (x) => `${num(x)} s a turn`, { lower: true, about: turnTime });
+  give('🤔', 'The Thinker', (p) => p.secondsPerTurn, (x) => `${num(x)} s a turn`, { about: turnTime });
+  give('🤝', 'Friendly fire', (p) => p.ownDamagePerGame, (x) => `${num(x)} damage to the own team a game`,
+    { about: 'Damage they dealt to their own hogs, on average per game.' });
+  give('🕊️', 'The Pacifist', (p) => p.skips, (x) => plural(x, 'turn') + ' skipped',
+    { about: 'Turns they skipped, in all the games together.' });
+  give('🏭', 'Damage machine', (p) => p.totals.dealt, (x) => `${x} damage in all`,
+    { about: 'Damage dealt to enemy hogs, in all the games together: more games played means more.' });
+  give('⚰️', 'Most kills', (p) => p.totals.kills, (x) => `${x} kills in all`,
+    { about: 'Enemy hogs killed, in all the games together.' });
+  give('🧹', 'Flawless', (p) => p.flawless, (x) => plural(x, 'win') + ' without losing a hog',
+    { about: 'Games they won without a single hog of theirs dying.' });
+  give('🦔', 'Last hog standing', (p) => p.lastStand, (x) => plural(x, 'win') + ' with one hog left',
+    { about: 'Games they won with just one hog still alive.' });
+  give('❤️', 'Keeps them alive', (p) => p.leftPerWin, (x) => `${num(x, 1)} hogs left in a win`,
+    { about: 'How many of their hogs were still alive at the end of the games they won, on average.' });
   const R = perf.records || {};
-  if (R.biggestTurn) out.push(`<li><span class="award">💥 Biggest turn</span> ${pl(R.biggestTurn.player)} <span class="dim">— ${R.biggestTurn.value} damage with the ${esc(R.biggestTurn.hogName)},</span> ${watch(R.biggestTurn, `turn #${R.biggestTurn.n}, ${where(R.biggestTurn)}`)}</li>`);
-  if (R.winFromBehind) out.push(`<li><span class="award">🎲 Least likely win</span> ${pl(R.winFromBehind.player)} <span class="dim">— won after leading for ${pct(R.winFromBehind.value)} of the turns,</span> ${watch(R.winFromBehind, where(R.winFromBehind))}</li>`);
+  if (R.biggestTurn) out.push(awardItem('💥 Biggest turn', `${pl(R.biggestTurn.player)} <span class="dim">— ${R.biggestTurn.value} damage with the ${esc(R.biggestTurn.hogName)},</span> ${watch(R.biggestTurn, `turn #${R.biggestTurn.n}, ${where(R.biggestTurn)}`)}`,
+    `The most damage dealt to enemy hogs in a single turn, in any game. Click the link to watch that turn.\n${over}`));
+  if (R.winFromBehind) out.push(awardItem('🎲 Least likely win', `${pl(R.winFromBehind.player)} <span class="dim">— won after leading for ${pct(R.winFromBehind.value)} of the turns,</span> ${watch(R.winFromBehind, where(R.winFromBehind))}`,
+    `The win in which the winner was ahead in damage for the smallest share of the turns: they spent most of the game behind.\n${over}`));
   for (const p of P) {
     const w = (p.arsenal || []).find((x) => x.damage > 0);
-    if (w) out.push(`<li><span class="award">🧰 ${esc(p.player)}'s weapon</span> ${esc(ammoName(w.type))} <span class="dim">— ${w.damage} damage in ${plural(w.uses, 'use')}, ${plural(w.kills, 'kill')}</span></li>`);
+    if (w) out.push(awardItem(`🧰 ${esc(p.player)}'s weapon`, `${esc(ammoName(w.type))} <span class="dim">— ${w.damage} damage in ${plural(w.uses, 'use')}, ${plural(w.kills, 'kill')}</span>`,
+      'The weapon they dealt the most damage to enemies with, in all their games together.\n\n'
+      + (p.arsenal || []).filter((x) => x.damage > 0).slice(0, 5).map((x, i) => `${i + 1}. ${ammoName(x.type)} — ${x.damage} damage, ${plural(x.uses, 'use')}, ${plural(x.kills, 'kill')}`).join('\n')));
   }
   return out;
 }
@@ -389,13 +410,12 @@ export function renderRivalry(v, id) {
   return back + cards.join('');
 }
 
-export function renderSeasons(v) {
-  if (!v) return statsTabs('seasons') + '<p class="dim pad">There is no games table to show.</p>';
+// the games table's part of the stats: who won, when, where, and the seasons
+function tableCards(v, scope) {
   const P = v.players;
   const head = P.map((p) => `<th>${esc(p)}</th>`).join('');
   const cards = [];
-
-  cards.push(`<div class="card"><h3>All time</h3><p class="big">${v.totals.games} games · ${v.totals.seasons} seasons</p>`
+  cards.push(`<div class="card"><h3>Standings${scope}</h3><p class="big">${plural(v.totals.games, 'game')} · ${plural(v.totals.seasons, 'season')}</p>`
     + `<p class="dim">${v.totals.first ? `${day(v.totals.first)} – ${day(v.totals.last)}` : ''} · ${plural(v.totals.withDemo, 'game')} with a demo here</p>`
     + '<div class="scroll"><table><tr><th class="l">Player</th><th>Wins</th><th>Share</th><th>Seasons won</th><th>Best run</th><th>Now</th><th class="l" title="The last ten decided games, oldest first">Last 10</th></tr>'
     + v.allTime.map((p, i) => `<tr><td class="l who">${i + 1}. ${pl(p.player)}</td><td${i === 0 ? ' class="best"' : ''}>${p.wins}</td><td>${pct(p.share)}</td><td>${p.seasonsWon}</td><td>${p.bestStreak}</td>`
@@ -403,40 +423,87 @@ export function renderSeasons(v) {
     + '</table></div></div>');
 
   const said = insights(v);
-  if (said.length) cards.push(`<div class="card"><h3>Worth knowing</h3><ul class="facts">${said.map((x) => `<li>${x}</li>`).join('')}</ul></div>`);
+  if (said.length) cards.push(`<div class="card"><h3>Worth knowing${scope}</h3><ul class="facts">${said.map((x) => `<li>${x}</li>`).join('')}</ul></div>`);
 
-  cards.push('<div class="card"><h3>Players\' favourites</h3><div class="scroll"><table><tr><th class="l">Player</th><th class="l">Wins most on</th><th class="l">Wins with (survivors)</th><th title="Average noted length of the games won">Avg win</th></tr>'
+  cards.push(`<div class="card"><h3>Players' favourites${scope}</h3><div class="scroll"><table><tr><th class="l">Player</th><th class="l">Wins most on</th><th class="l">Wins with (survivors)</th><th title="Average noted length of the games won">Avg win</th></tr>`
     + v.allTime.map((p) => `<tr><td class="l"><b>${esc(p.player)}</b></td><td class="l">${p.bestThemes.map((t) => `${theme(t.theme)} ${t.wins}`).join(', ') || '–'}</td>`
       + `<td class="l">${p.roles.map((r) => `${esc(r.role)} ${r.n}`).join(', ') || '–'}</td><td>${p.averageWinMinutes != null ? p.averageWinMinutes + ' min' : '–'}</td></tr>`).join('')
     + '</table></div></div>');
 
   if (v.survivors.length) {
     const max = v.survivors[0].n;
-    cards.push('<div class="card"><h3>Who survives</h3><table><tr><th class="l">Specialist</th><th>Games survived</th><th>As the only one</th></tr>'
+    cards.push(`<div class="card"><h3>Who survives${scope}</h3><table><tr><th class="l">Specialist</th><th>Games survived</th><th>As the only one</th></tr>`
       + v.survivors.map((s) => `<tr><td class="l">${esc(s.role)}</td><td${s.n === max ? ' class="best"' : ''}>${s.n}</td><td>${(v.soleSurvivors.find((x) => x.role === s.role) || {}).n || '<span class="dim">·</span>'}</td></tr>`).join('')
       + `</table><p class="dim">The winner's hogs alive at the end: from the demo of ${plural(v.sources ? v.sources.survivors.demo : 0, 'game')}, from the table's notes for ${plural(v.sources ? v.sources.survivors.table : 0, 'game')} without one.</p></div>`);
   }
 
-  cards.push(`<div class="card"><h3>Wins by year</h3><table><tr><th class="l">Year</th><th>Games</th>${head}</tr>`
-    + v.years.map((y) => `<tr><td class="l">${y.year}</td><td>${y.games}</td>${cells(y.wins)}</tr>`).join('') + '</table></div>');
-  cards.push(`<div class="card"><h3>Wins by weekday</h3><table><tr><th class="l">Day</th><th>Games</th>${head}</tr>`
+  if (v.years.length > 1) {
+    cards.push(`<div class="card"><h3>Wins by year${scope}</h3><table><tr><th class="l">Year</th><th>Games</th>${head}</tr>`
+      + v.years.map((y) => `<tr><td class="l">${y.year}</td><td>${y.games}</td>${cells(y.wins)}</tr>`).join('') + '</table></div>');
+  }
+  cards.push(`<div class="card"><h3>Wins by weekday${scope}</h3><table><tr><th class="l">Day</th><th>Games</th>${head}</tr>`
     + v.weekdays.filter((d) => d.games).map((d) => `<tr><td class="l">${WEEKDAYS[d.day]}</td><td>${d.games}</td>${cells(d.wins)}</tr>`).join('') + '</table></div>');
-
-  cards.push(`<div class="card wide"><h3>Wins by map</h3><div class="scroll"><table class="themes"><tr><th class="l">Map</th><th>Games</th>${head}<th>No winner</th></tr>`
-    + v.themes.map((t) => `<tr><td class="l">${theme(t.theme)}</td><td>${t.games}</td>${cells(t.wins)}<td>${t.draws || '<span class="dim">·</span>'}</td></tr>`).join('')
-    + '</table></div></div>');
-
-  const all = v.performance, now = v.seasonPerformance;
-  cards.push(...performanceCards(all, 'How they play — The Specialists, every season', `From the ${plural(all ? all.games : 0, 'game')} of the table (all of them The Specialists) whose demo is stored here and analyzed. Other modes: ${modesLink('By game mode →')}`));
-  if (now && now.games && all && now.games < all.games) cards.push(...performanceCards(now, `How they play — season ${now.season}`, `From the ${plural(now.games, 'game')} of season ${now.season} with a demo.`));
-  cards.push(...rivalriesCard(v), ...specialistsCard(all), ...weaponsCard(all));
-
-  const seasons = [...v.seasons].reverse();
-  const current = seasons.find((s) => s.games.length) || seasons[0];
-  cards.push(`<div class="card wide"><h3>Seasons</h3>${seasons.map((s) => seasonBlock(v, s, s === current)).join('')}</div>`);
-  return statsTabs('seasons') + cards.join('');
+  if (v.themes.length > 1) {
+    cards.push(`<div class="card wide"><h3>Wins by map${scope}</h3><div class="scroll"><table class="themes"><tr><th class="l">Map</th><th>Games</th>${head}<th>No winner</th></tr>`
+      + v.themes.map((t) => `<tr><td class="l">${theme(t.theme)}</td><td>${t.games}</td>${cells(t.wins)}<td>${t.draws || '<span class="dim">·</span>'}</td></tr>`).join('')
+      + '</table></div></div>');
+  }
+  return cards;
 }
 
+// ---- the stats page: a filter, and everything below worked out from the games it picks
+// (server/stats.mjs). The filter: { mode: '' for every mode, seasons: [n], years: ['yyyy'], maps: [theme] }
+const chip = (f, v, label, on, n) => `<button class="tab${on ? ' on' : ''}" data-f="${f}" data-v="${esc(v)}">${label}${n != null ? ` <span class="dim">${n}</span>` : ''}</button>`;
+function filterBar(st) {
+  const f = st.filter, o = st.options;
+  const row = (label, f2, items, chosen) => `<div class="frow"><span class="flabel">${label}</span>${chip(f2, '', 'All', !chosen.length)}${items.join('')}</div>`;
+  let html = '<div class="card wide statfilter">';
+  html += `<div class="frow"><span class="flabel">Mode</span>${chip('mode', '', 'All modes', f.mode === '', o.modes.reduce((a, m) => a + m.games, 0))}`
+    + o.modes.map((m) => chip('mode', m.mode, esc(m.mode), f.mode === m.mode, m.games)).join('') + '</div>';
+  if (o.seasons.length) html += row('Season', 'seasons', [...o.seasons].reverse().map((x) => chip('seasons', x.season, String(x.season), f.seasons.includes(x.season), null)), f.seasons);
+  if (o.years.length) html += row('Year', 'years', o.years.map((x) => chip('years', x.year, x.year, f.years.includes(x.year), x.games)), f.years);
+  if (o.maps.length > 1) {
+    const shown = o.maps.map((x) => chip('maps', x.map, theme(x.map), f.maps.includes(x.map), x.games));
+    html += `<details class="frow maps"${f.maps.length ? ' open' : ''}><summary><span class="flabel">Map</span>${f.maps.length ? f.maps.map(theme).join(', ') : 'All'} <span class="dim">— choose</span></summary>`
+      + `${chip('maps', '', 'All', !f.maps.length)}${shown.join('')}</details>`;
+  }
+  const what = [st.view ? `${plural(st.view.totals.games, 'game')} of the games table` : '', `${plural(st.demos, 'demo')} analyzed`].filter(Boolean).join(' · ');
+  html += `<p class="dim small">Showing ${what}. Click to pick, click again to drop; several ${o.seasons.length ? 'seasons, years' : 'years'} or maps can be picked at once.`
+    + `${f.seasons.length || f.years.length || f.maps.length ? ' <a href="#" data-f="clear">Clear the filter</a>' : ''}</p></div>`;
+  return html;
+}
+/** a few words for the card titles: what the filter picked */
+export function filterLabel(f) {
+  const parts = [f.mode === '' ? 'every mode' : f.mode];
+  if (f.seasons.length) parts.push(`season${f.seasons.length > 1 ? 's' : ''} ${[...f.seasons].sort((a, b) => a - b).join(', ')}`);
+  if (f.years.length) parts.push([...f.years].sort().join(', '));
+  if (f.maps.length) parts.push(f.maps.map(cap).join(', '));
+  return parts.join(' · ');
+}
+export function renderStats(st) {
+  if (!st) return '<p class="dim pad">Adding up the games…</p>';
+  const scope = ` <span class="dim">— ${esc(filterLabel(st.filter))}</span>`;
+  const cards = [filterBar(st)];
+  const v = st.view, perf = st.performance;
+  if (v) v.performance = perf;   // the rivalries' numbers between two players
+  if (!v && !st.demos) cards.push(card('Nothing to show', '<p class="dim">No game passes this filter.</p>'));
+  if (v) cards.push(...tableCards(v, scope));
+  if (st.demos && !perf.players.length) cards.push(card(`From the demos${scope}`, `<p class="dim">${plural(st.demos, 'demo')}, but no player has ${st.minGames} of them.</p>`));
+  if (perf.players.length) {
+    const note = `From the ${plural(st.demos, 'analyzed demo')} that pass the filter${v ? ', in the games table or not' : ''}. Players with ${st.minGames} of those games or more${st.minGames > 1 ? ' (a tenth of them, at least 3)' : ''}.`;
+    cards.push(...awardsCard(perf, `Awards${scope}`));
+    cards.push(...performanceCards(perf, `How they play${scope}`, note));
+    if (v) cards.push(...rivalriesCard(v));
+    if (st.filter.mode === 'The Specialists') cards.push(...specialistsCard(perf));
+    cards.push(...weaponsCard(perf));
+  }
+  if (v && v.seasons.length) {
+    const seasons = [...v.seasons].reverse();
+    const current = seasons.find((s) => s.games.length) || seasons[0];
+    cards.push(`<div class="card wide"><h3>Seasons${scope}</h3>${seasons.map((s) => seasonBlock(v, s, s === current)).join('')}</div>`);
+  }
+  return cards.join('');
+}
 
 /** one player's page: the table's history, and how they play in the stored demos */
 export function renderPlayer(v, name) {
@@ -600,23 +667,3 @@ export function renderSeasonRecap(v, number) {
   return nav + cards.join('');
 }
 
-/**
- * Every analyzed demo by its game mode (GET api/modes): modes play too differently to be added up,
- * so each has its own numbers. `mode`: the one to show, the busiest when empty or unknown.
- */
-export function renderModes(m, mode) {
-  if (!m || !m.modes || !m.modes.length) return statsTabs('modes') + '<p class="dim pad">No analyzed demos yet.</p>';
-  const cur = m.modes.find((x) => x.mode === mode) || m.modes[0];
-  const tabs = `<p class="modes sub">${m.modes.map((x) => (x === cur ? `<b class="tab on">${esc(x.mode)} <span class="dim">${x.games}</span></b>`
-    : modesLink(`${esc(x.mode)} <span class="dim">${x.games}</span>`, x.mode).replace('<a ', '<a class="tab" '))).join('')}</p>`;
-  const perf = cur.performance, cards = [];
-  if (!perf.players.length) cards.push(card(esc(cur.mode), `<p class="dim">${plural(cur.games, 'game')}, but no player has ${cur.minGames} of them yet.</p>`));
-  else {
-    const note = `Every analyzed demo of ${esc(cur.mode)} stored here, in the games table or not: ${plural(cur.games, 'game')}. Players with ${cur.minGames} games or more (a tenth of them, at least 3).`;
-    cards.push(...awardsCard(perf, `Awards — ${esc(cur.mode)}`));
-    cards.push(...performanceCards(perf, `How they play — ${esc(cur.mode)}`, note));
-    if (cur.mode === 'The Specialists') cards.push(...specialistsCard(perf));
-    cards.push(...weaponsCard(perf));
-  }
-  return statsTabs('modes') + tabs + cards.join('');
-}
