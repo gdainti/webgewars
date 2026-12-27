@@ -9,7 +9,7 @@ import { buildTurns, computeStats, gameFacts, healthStory, dropRefused, ANALYSIS
 import { ammoName } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
-import { renderSeasons, renderPlayer, renderSeasonRecap, renderRivalry } from './seasons.js';
+import { renderSeasons, renderPlayer, renderSeasonRecap, renderRivalry, renderModes } from './seasons.js';
 import { listGames, deleteGame, dateFromName } from './store.js';
 import { weaponTo100, ENGINES, DEFAULT_PROTOCOL, protocolFromName, isSupported, releaseName } from './versions.js';
 
@@ -1084,14 +1084,19 @@ const seasonsEl = $('seasons'), seasonsBody = $('seasons-body'), seasonsBtn = $(
 let seasonsShown = { kind: 'all', id: null };
 function paintSeasons() {
   const v = S.seasons, k = seasonsShown;
-  seasonsBody.innerHTML = !v ? renderSeasons(v) : k.kind === 'player' ? renderPlayer(v, k.id) : k.kind === 'season' ? renderSeasonRecap(v, k.id) : k.kind === 'rivalry' ? renderRivalry(v, k.id) : renderSeasons(v);
-  $('seasons-title').textContent = k.kind === 'player' ? 'Player' : k.kind === 'season' ? 'Season recap' : k.kind === 'rivalry' ? 'Rivalry' : 'Seasons';
+  seasonsBody.innerHTML = k.kind === 'mode' ? (S.modes ? renderModes(S.modes, k.id) : '<p class="dim pad">Adding up every demo…</p>') : !v ? renderSeasons(v) : k.kind === 'player' ? renderPlayer(v, k.id) : k.kind === 'season' ? renderSeasonRecap(v, k.id) : k.kind === 'rivalry' ? renderRivalry(v, k.id) : renderSeasons(v);
+  $('seasons-title').textContent = k.kind === 'player' ? 'Player' : k.kind === 'season' ? 'Season recap' : k.kind === 'rivalry' ? 'Rivalry' : 'Stats';
 }
 async function loadSeasons() {
   try { S.seasons = await api('seasons'); } catch (e) { console.error(e); S.seasons = null; }
-  seasonsBtn.hidden = !S.seasons;
+  seasonsBtn.hidden = false;   // the by-mode half works without the table
   if (!seasonsEl.hidden) paintSeasons();
   renderGames();   // the season headings of the list use the scores
+}
+// every demo by its game mode, asked for only when that view is opened
+async function loadModes() {
+  try { S.modes = await api('modes'); } catch (e) { console.error(e); }
+  if (!seasonsEl.hidden && seasonsShown.kind === 'mode') paintSeasons();
 }
 function showSeasons(show, what) {
   seasonsEl.hidden = !show;
@@ -1102,16 +1107,17 @@ function showSeasons(show, what) {
   paintSeasons();
   seasonsEl.scrollTop = 0;
   loadSeasons();   // the table may have changed since the page was opened
+  if (seasonsShown.kind === 'mode') loadModes();
 }
 seasonsBtn.onclick = () => showSeasons(seasonsEl.hidden, { kind: 'all', id: null });
 $('seasons-close').onclick = () => showSeasons(false);
 seasonsBody.addEventListener('click', (e) => {
   const say = e.target.closest('[data-comment]');
   if (say) { const row = say.closest('tr').nextElementSibling; row.hidden = !row.hidden; return; }
-  const nav = e.target.closest('[data-player], [data-season], [data-rivalry], [data-all]');
+  const nav = e.target.closest('[data-player], [data-season], [data-rivalry], [data-all], [data-mode]');
   if (nav) {
     e.preventDefault();
-    return showSeasons(true, nav.dataset.player ? { kind: 'player', id: nav.dataset.player } : nav.dataset.rivalry ? { kind: 'rivalry', id: nav.dataset.rivalry } : nav.dataset.season ? { kind: 'season', id: nav.dataset.season } : { kind: 'all', id: null });
+    return showSeasons(true, nav.dataset.mode != null ? { kind: 'mode', id: nav.dataset.mode } : nav.dataset.player ? { kind: 'player', id: nav.dataset.player } : nav.dataset.rivalry ? { kind: 'rivalry', id: nav.dataset.rivalry } : nav.dataset.season ? { kind: 'season', id: nav.dataset.season } : { kind: 'all', id: null });
   }
   const link = e.target.closest('[data-demo]');
   if (!link) return;
@@ -1221,6 +1227,7 @@ async function followLink() {
   if (h.get('player')) { showSeasons(true, { kind: 'player', id: h.get('player') }); return true; }
   if (h.get('season')) { showSeasons(true, { kind: 'season', id: h.get('season') }); return true; }
   if (h.get('rivalry')) { showSeasons(true, { kind: 'rivalry', id: h.get('rivalry') }); return true; }
+  if (h.has('mode')) { showSeasons(true, { kind: 'mode', id: h.get('mode') }); return true; }
   const id = h.get('g');
   if (!id || !/^[0-9a-f]{12,64}$/.test(id)) return false;
   const game = S.games.find((g) => g.id.startsWith(id));

@@ -33,7 +33,7 @@ import { parseDemo } from '../demo/hwd.js';
 import { notifierFromEnv } from './notifier.mjs';
 import { createEvents } from './events.mjs';
 import { createTableSource, matchDemos, seasonsView } from './sheet.mjs';
-import { digest, performance } from './digest.mjs';
+import { demoFacts, digest, performance } from './digest.mjs';
 import { createAnalyzer, ANALYSIS_VERSION } from './analyzer.mjs';
 import { protocolFromName, isSupported, DEFAULT_PROTOCOL, DETECT_ORDER } from '../demo/versions.js';
 import { movePrints, sameGame } from './samegame.mjs';
@@ -64,6 +64,11 @@ const MIME = {
   '.ttf': 'font/ttf', '.bin': 'application/octet-stream', '.ico': 'image/x-icon',
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.wasm']);
+
+// the games a player needs in a mode to be listed in its numbers
+const MODE_MIN_GAMES = 3;
+// … and the share of the mode's games
+const MODE_MIN_SHARE = 0.1;
 
 export async function createApp({ dataDir, notify = async () => {}, addressHeader = '', log = console.log, table = { get: async () => null }, adminToken = '', analyze = null } = {}) {
   const demoDir = path.join(dataDir, 'demos');
@@ -415,12 +420,13 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     }
     if (url.pathname === '/api/seasons' && req.method === 'GET') {
       const t = await table.get();
-      const rows = new Map([...matchDemos(t, demos.values())].map(([id, m]) => [m.row, id]));
-      const view = seasonsView(t, rows);
+      const matched = matchDemos(t, demos.values());
+      const rows = new Map([...matched].map(([id, m]) => [m.row, id]));
+      // the numbers of the table's games whose demo is stored and analyzed
+      const played = [];
+      for (const [id, m] of matched) played.push({ id, row: m.row, day: m.day, theme: m.theme, season: m.season, winner: m.winner, digest: await digestOf(demos.get(id)) });
+      const view = seasonsView(t, rows, new Map(played.filter((g) => g.digest).map((g) => [g.row, demoFacts(g.digest, g.winner)])));
       if (view) {
-        // the numbers of the table's games whose demo is stored and analyzed
-        const played = [];
-        for (const [id, m] of matchDemos(t, demos.values())) played.push({ id, day: m.day, theme: m.theme, season: m.season, digest: await digestOf(demos.get(id)) });
         view.performance = performance(played, view.players);
         const latest = [...view.seasons].reverse().find((x) => x.games.length);
         view.seasonPerformance = latest ? { season: latest.number, ...performance(played.filter((g) => g.season === latest.number), view.players) } : null;
@@ -440,6 +446,29 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         }
       }
       return json(res, 200, view);
+    }
+    if (url.pathname === '/api/modes' && req.method === 'GET') {
+      // every analyzed demo, table or not, by its game mode: modes play too differently to add up
+      const byMode = new Map();
+      for (const meta of demos.values()) {
+        const d = await digestOf(meta);
+        if (!d) continue;
+        const mode = meta.script || 'No script';
+        const stamp = /(\d{4}-\d{2}-\d{2})/.exec(meta.name || '');
+        if (!byMode.has(mode)) byMode.set(mode, []);
+        byMode.get(mode).push({ id: meta.id, day: stamp ? stamp[1] : new Date(Number(meta.date) || 0).toISOString().slice(0, 10), theme: (meta.theme || '').toLowerCase(), season: null, digest: d });
+      }
+      const modes = [...byMode].map(([mode, games]) => {
+        // someone who played a few of the games has no numbers worth comparing: per game, one lucky
+        // evening would win every award
+        const minGames = Math.max(MODE_MIN_GAMES, Math.ceil(games.length * MODE_MIN_SHARE));
+        const count = new Map();
+        for (const g of games) for (const t of g.digest.teams) if (t.owner) count.set(t.owner, (count.get(t.owner) || 0) + 1);
+        const perf = performance(games, [...count].filter(([, n]) => n >= minGames).map(([p]) => p));
+        perf.players.sort((a, b) => b.games - a.games);
+        return { mode, games: games.length, minGames, performance: perf };
+      }).sort((a, b) => b.games - a.games);
+      return json(res, 200, { modes });
     }
     if (url.pathname === '/healthz') return json(res, 200, { ok: true, demos: demos.size });
     if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);

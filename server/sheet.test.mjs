@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { performance } from './digest.mjs';
+import { performance, demoFacts } from './digest.mjs';
 import { parseCsv, parseTable, matchDemo, matchDemos, seasonsView, demoDays, exportUrl, createTableSource } from './sheet.mjs';
 
 const CSV = [
@@ -163,6 +163,41 @@ test('performance adds the games up per player and keeps the records', () => {
   const q = performance(g2, ['gdainti', 'NotToday']).players[0];
   assert.deepEqual(q.roles.map((r) => [r.role, r.dealt, r.survived]), [['Sniper', 300, 1], ['Soldier', 100, 0]]);
   assert.deepEqual(q.versus, [{ player: 'NotToday', games: 1, dealt: 350, taken: 200, kills: 3, lost: 2, wins: 1, losses: 0, ahead: 0, behind: 0 }]);
+});
+
+test("survivors and lengths come from a game's demo; the table's notes stand in for games without one", () => {
+  const t = parseTable(CSV);
+  // row 4 (golf) has a demo that saw two survivors and 64 minutes; row 5 (stage) has none
+  const v = seasonsView(t, new Map([[4, 'demo-a']]), new Map([[4, { survivors: ['Soldier', 'Engineer'], minutes: 64 }]]));
+  const [golf, stage] = v.seasons[1].games;
+  assert.deepEqual([golf.survivors, golf.notedSurvivors, golf.minutes, golf.notedMinutes], ['Soldier, Engineer', 'Soldier', 64, 69]);
+  assert.deepEqual([stage.survivors, stage.minutes, 'notedSurvivors' in stage], ['Sniper', 70, false]);
+  assert.deepEqual(v.survivors, [{ role: 'Engineer', n: 1 }, { role: 'Sniper', n: 1 }, { role: 'Soldier', n: 1 }]);
+  assert.deepEqual(v.sources, { survivors: { demo: 1, table: 1 }, minutes: { demo: 1, table: 1 } });
+  assert.equal(v.length.average, 67);
+  // what a digest says: the winner's hogs alive at the end, the table's winner when the demo has none
+  const hog = (name, alive) => ({ name, alive });
+  const d = { ticks: 3840000, winner: 1, teams: [{ owner: 'Arond', hogList: [hog('Saint', true)] }, { owner: 'NotToday', hogList: [hog('Sniper', true), hog('Pyro', false)] }] };
+  assert.deepEqual(demoFacts(d), { survivors: ['Sniper'], minutes: 64 });
+  assert.deepEqual(demoFacts({ ...d, winner: -1 }, 'arond').survivors, ['Saint']);
+  assert.equal(demoFacts({ ...d, winner: -1 }).survivors, null);
+});
+
+test('totals, shares and records count the listed players only', () => {
+  const team = (owner, o = {}) => ({ owner, turns: 10, dealt: 300, taken: 200, kills: 2, lost: 4, hogs: 4, place: 2, hogList: [{ name: 'A', alive: false }], weapons: [], ...o });
+  const facts = { totalDamage: 900, firstBlood: null, multiKill: null, quiet: null };
+  const games = [
+    { id: 'a', day: '2026-01-01', theme: 'golf', digest: { turns: 30, ticks: 600000, winner: 0, facts, teams: [team('Arond', { place: 1, lost: 0, hogList: [{ name: 'A', alive: true }, { name: 'B', alive: true }] }), team('Guest', { dealt: 600, kills: 6 })] } },
+    { id: 'b', day: '2026-01-02', theme: 'golf', digest: { turns: 30, ticks: 1200000, winner: 1, facts, teams: [team('Arond'), team('Guest', { place: 1, hogList: [{ name: 'A', alive: true }] })] } },
+  ];
+  const p = performance(games, ['Arond']);
+  const a = p.players[0];
+  assert.deepEqual(a.totals, { dealt: 600, kills: 4, taken: 400, lost: 4, waterKills: 0, turns: 20, toOwn: 0, survived: 2, hogs: 8, minutes: 30 });
+  assert.deepEqual([a.winRate, a.leftPerWin, a.flawless, a.lastStand, a.averagePlace], [0.5, 2, 1, 0, 1.5]);
+  assert.equal(a.damageShare, (1 / 3 + 1 / 2) / 2);
+  assert.deepEqual([a.mostKills.kills, a.mostKills.demo], [2, 'a']);
+  // the guest's 600 damage and 6 kills are no record: it is not a listed player
+  assert.deepEqual([p.records.mostDamage.player, p.records.mostKills.value], ['Arond', 2]);
 });
 
 test('a season counts the games not played yet', () => {

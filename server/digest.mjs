@@ -52,13 +52,28 @@ export function digest(bytes, analysis, owners = null) {
 }
 
 /**
+ * What a game's demo says of the things the table also notes: the winner's hogs still alive at the
+ * end (in The Specialists their names are the roles), and the length in minutes. `tableWinner`: the
+ * table's winner, for a game whose demo names none.
+ */
+export function demoFacts(d, tableWinner = null) {
+  if (!d) return null;
+  const w = d.teams[d.winner] || (tableWinner && d.teams.find((t) => normName(t.owner) === normName(tableWinner)));
+  return {
+    survivors: w && w.hogList ? w.hogList.filter((h) => h.alive).map((h) => h.name) : null,
+    minutes: d.ticks ? Math.round(d.ticks / 60000) : null,
+  };
+}
+
+/**
  * Performance over many games. `games`: [{ id, day, theme, season, digest }]; `players`: the
  * table's player names (a demo's "_gdainti" is the table's "gdainti"). Players outside the list are left out.
  */
 export function performance(games, players) {
   const key = new Map(players.map((p) => [normName(p), p]));
   const rows = new Map(players.map((p) => [p, { player: p, games: 0, wins: 0, turns: 0, skips: 0, hitTurns: 0, thinkTicks: 0, dealt: 0, toOwn: 0, taken: 0,
-    kills: 0, ownKills: 0, lost: 0, waterKills: 0, drowned: 0, hogs: 0, leadShare: 0, topDamage: 0, firstBloods: 0, best: null, weapons: new Map(), arsenal: new Map(), roles: new Map(), versus: new Map(), bestGame: null }]));
+    kills: 0, ownKills: 0, lost: 0, waterKills: 0, drowned: 0, hogs: 0, leadShare: 0, topDamage: 0, firstBloods: 0, best: null,
+    survived: 0, survivedWon: 0, flawless: 0, lastStand: 0, places: 0, ticks: 0, damageShare: 0, killShare: 0, mostKills: null, worstGame: null, weapons: new Map(), arsenal: new Map(), roles: new Map(), versus: new Map(), bestGame: null }]));
   const records = {};
   const record = (name, value, game, extra, lower = false) => {
     if (value == null) return;
@@ -75,6 +90,19 @@ export function performance(games, players) {
       const r = rows.get(key.get(normName(t.owner)));
       if (r) {
         r.games++; if (d.winner === i) r.wins++;
+        // hogs alive at the end; a win without losing a hog; a win with one hog left
+        const alive = (t.hogList || []).filter((h) => h.alive).length;
+        r.survived += alive;
+        if (d.winner === i) r.survivedWon += alive;
+        if (d.winner === i && !t.lost) r.flawless++;
+        if (d.winner === i && alive === 1) r.lastStand++;
+        r.places += t.place || 0; r.ticks += d.ticks || 0;
+        // the player's share of all the damage dealt to enemies, and of all kills, in the game
+        const allDealt = d.teams.reduce((a, o) => a + (o.dealt || 0), 0), allKills = d.teams.reduce((a, o) => a + (o.kills || 0), 0);
+        if (allDealt) r.damageShare += t.dealt / allDealt;
+        if (allKills) r.killShare += t.kills / allKills;
+        if (!r.mostKills || t.kills > r.mostKills.kills) r.mostKills = { kills: t.kills, damage: t.dealt, demo: g.id, day: g.day, theme: g.theme };
+        if (!r.worstGame || t.taken > r.worstGame.taken) r.worstGame = { taken: t.taken, demo: g.id, day: g.day, theme: g.theme };
         for (const k of ['turns', 'skips', 'hitTurns', 'thinkTicks', 'dealt', 'toOwn', 'taken', 'kills', 'ownKills', 'lost', 'waterKills', 'drowned', 'hogs', 'leadShare']) r[k] += t[k] || 0;
         if (d.facts.topDamage === i) r.topDamage++;
         for (const [type, n] of t.weapons) r.weapons.set(type, (r.weapons.get(type) || 0) + n);
@@ -102,19 +130,19 @@ export function performance(games, players) {
           x.games++; x.dealt += t.dealtTo[j] || 0; x.kills += t.killed[j] || 0; x.taken += (o.dealtTo && o.dealtTo[i]) || 0; x.lost += (o.killed && o.killed[i]) || 0;
         });
       }
-      if (t.best) record('biggestTurn', t.best.damage, g, { player: name(t.owner), hogName: t.best.hogName, n: t.best.n, tick: t.best.tick });
-      record('mostDamage', t.dealt, g, { player: name(t.owner) });
-      record('mostKills', t.kills, g, { player: name(t.owner) });
-      record('mostOwnDamage', t.toOwn > 0 ? t.toOwn : null, g, { player: name(t.owner) });
-      if (d.winner === i) record('winFromBehind', t.leadShare, g, { player: name(t.owner) }, true);
+      if (r && t.best) record('biggestTurn', t.best.damage, g, { player: name(t.owner), hogName: t.best.hogName, n: t.best.n, tick: t.best.tick });
+      if (r) record('mostDamage', t.dealt, g, { player: name(t.owner) });
+      if (r) record('mostKills', t.kills, g, { player: name(t.owner) });
+      if (r) record('mostOwnDamage', t.toOwn > 0 ? t.toOwn : null, g, { player: name(t.owner) });
+      if (r && d.winner === i) record('winFromBehind', t.leadShare, g, { player: name(t.owner) }, true);
     });
     const f = d.facts;
     if (f.firstBlood) {
       const r = rows.get(key.get(normName(f.firstBlood.killerOwner)));
       if (r) r.firstBloods++;
-      record('fastestFirstBlood', f.firstBlood.n, g, { player: name(f.firstBlood.killerOwner), n: f.firstBlood.n, tick: f.firstBlood.tick }, true);
+      if (r) record('fastestFirstBlood', f.firstBlood.n, g, { player: name(f.firstBlood.killerOwner), n: f.firstBlood.n, tick: f.firstBlood.tick }, true);
     }
-    if (f.multiKill) record('multiKill', f.multiKill.kills, g, { player: name(f.multiKill.owner), hogName: f.multiKill.hogName, n: f.multiKill.n, tick: f.multiKill.tick });
+    if (f.multiKill && rows.get(key.get(normName(f.multiKill.owner)))) record('multiKill', f.multiKill.kills, g, { player: name(f.multiKill.owner), hogName: f.multiKill.hogName, n: f.multiKill.n, tick: f.multiKill.tick });
     record('bloodiest', f.totalDamage, g, {});
     record('mostLeadChanges', f.leadChanges || null, g, {});
     record('longestQuiet', f.quiet ? f.quiet.turns : null, g, f.quiet ? { n: f.quiet.from, tick: f.quiet.tick } : {});
@@ -128,7 +156,11 @@ export function performance(games, players) {
   return {
     games: counted,
     players: [...rows.values()].filter((r) => r.games).map((r) => ({
-      player: r.player, games: r.games, wins: r.wins,
+      player: r.player, games: r.games, wins: r.wins, winRate: per(r.wins, r.games),
+      // over all the games, not per game
+      totals: { dealt: r.dealt, kills: r.kills, taken: r.taken, lost: r.lost, waterKills: r.waterKills, turns: r.turns, toOwn: r.toOwn, survived: r.survived, hogs: r.hogs, minutes: Math.round(r.ticks / 60000) },
+      survivedShare: per(r.survived, r.hogs), leftPerWin: per(r.survivedWon, r.wins), flawless: r.flawless, lastStand: r.lastStand, averagePlace: per(r.places, r.games),
+      damageShare: per(r.damageShare, r.games), killShare: per(r.killShare, r.games), mostKills: r.mostKills, worstGame: r.worstGame,
       damagePerGame: per(r.dealt, r.games), takenPerGame: per(r.taken, r.games), damagePerTurn: per(r.dealt, r.turns),
       waterKills: r.waterKills, waterKillsPerGame: per(r.waterKills, r.games), destroyedPerGame: per(r.dealt + r.drowned, r.games),
       killsPerGame: per(r.kills, r.games), lostPerGame: per(r.lost, r.games), killsPerLoss: per(r.kills, r.lost),

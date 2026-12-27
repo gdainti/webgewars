@@ -194,15 +194,22 @@ export function matchDemos(table, demos) {
 
 /**
  * The whole table for the seasons page: every season with its games and final standings, all-time
- * numbers per player and facts worth pointing out. `demoOfRow` maps a row to the id of its stored demo.
+ * numbers per player and facts worth pointing out. `demoOfRow` maps a row to the id of its stored demo;
+ * `fromDemo` maps a row to what its demo says: { survivors: [hog names], minutes }. What the demo says
+ * goes before the table's hand-written notes, which stand in for the games without a demo.
  */
-export function seasonsView(table, demoOfRow = new Map()) {
+export function seasonsView(table, demoOfRow = new Map(), fromDemo = new Map()) {
   if (!table) return null;
   const players = table.players.filter((p, i) => table.games.some((g) => g.winner === p) || table.seasons.some((x) => x.totals[i] > 0));
-  const minutes = (g) => { const m = /\d+/.exec(g.duration); return m ? Number(m[0]) : null; };
+  const rowOf = new Map(table.games.map((g, i) => [g, i]));
+  const demoSays = (g) => fromDemo.get(rowOf.get(g));
+  const noted = (g) => { const m = /\d+/.exec(g.duration); return m ? Number(m[0]) : null; };
+  const minutes = (g) => demoSays(g)?.minutes ?? noted(g);
   const count = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); if (k != null && k !== '') m.set(k, (m.get(k) || 0) + 1); } return m; };
   const top = (m) => [...m].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
-  const roles = (g) => g.survivors.split(/[,;/]+/).map((r) => r.trim()).filter(Boolean);
+  const notedRoles = (g) => g.survivors.split(/[,;/]+/).map((r) => r.trim()).filter(Boolean);
+  const roles = (g) => demoSays(g)?.survivors ?? notedRoles(g);
+  const same = (a, b) => [...a].map(normName).sort().join() === [...b].map(normName).sort().join();
 
   const seasons = table.seasons.map((s) => {
     // a season kept only as totals (no game rows) still counts with those totals
@@ -228,7 +235,10 @@ export function seasonsView(table, demoOfRow = new Map()) {
       untracked: s.games.length ? 0 : wins.reduce((a, b) => a + b, 0),
       margin: sorted.length > 1 ? sorted[0] - sorted[1] : 0,
       games: s.games.map((g) => ({
-        n: g.numberInSeason, day: g.day, theme: g.theme, winner: g.winner, survivors: g.survivors, minutes: minutes(g),
+        n: g.numberInSeason, day: g.day, theme: g.theme, winner: g.winner, survivors: roles(g).join(', '), minutes: minutes(g),
+        // the table's own notes, where the demo says otherwise
+        ...(demoSays(g) && g.survivors && !same(roles(g), notedRoles(g)) ? { notedSurvivors: g.survivors } : {}),
+        ...(demoSays(g) && noted(g) != null && noted(g) !== minutes(g) ? { notedMinutes: noted(g) } : {}),
         comment: [g.comment, g.info].filter(Boolean).join('\n\n'),
         demo: demoOfRow.get(table.games.indexOf(g)) ?? null,
       })),
@@ -281,6 +291,11 @@ export function seasonsView(table, demoOfRow = new Map()) {
     players, seasons, allTime, themes, weekdays, years,
     totals: { games: games.length + extraAll, decided: decided.length + extraAll, draws: games.length - decided.length, seasons: seasons.length,
       first: games[0]?.day ?? null, last: games[games.length - 1]?.day ?? null, withDemo: demoOfRow.size },
+    // how many of the survivors and lengths came from a demo, the rest from the table's notes
+    sources: {
+      survivors: { demo: games.filter((g) => demoSays(g)?.survivors).length, table: games.filter((g) => !demoSays(g)?.survivors && notedRoles(g).length).length },
+      minutes: { demo: games.filter((g) => demoSays(g)?.minutes != null).length, table: games.filter((g) => demoSays(g)?.minutes == null && noted(g) != null).length },
+    },
     survivors: top(count(games.flatMap(roles), (r) => r)).map(([role, n]) => ({ role, n })),
     soleSurvivors: top(count(games.filter((g) => roles(g).length === 1), (g) => roles(g)[0])).map(([role, n]) => ({ role, n })),
     length: timed.length ? {

@@ -248,3 +248,9 @@ i.key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; marg
 .story .cross { stroke: var(--text); stroke-width: 1; opacity: .5; pointer-events: none; }
 .story .tip { position: absolute; top: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; font-size: 12px; pointer-events: none; white-space: nowrap; z-index: 2; }
 .story .deathkey { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); border: 2px solid var(--panel); outline: 1px solid var(--dim); vertical-align: -1px; }
+
+/* the game modes of the by-mode view */
+.modes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.modes .tab { padding: 4px 10px; border: 1px solid var(--line, #334); border-radius: 14px; text-decoration: none; }
+.modes .tab.on { border-color: var(--accent); color: var(--accent); }
+.modes.sub .tab { font-size: 0.92em; }
