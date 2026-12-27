@@ -886,7 +886,7 @@ async function uploadDemo(bytes, name, date) {
   if (r.rejected) return { game: null, created: false, rejected: true };   // dropped before as too short
   const game = mergeGame(r.demo);
   game.bytes ??= bytes;
-  return { game, created: r.created };
+  return { game, created: r.created, duplicate: !!r.duplicate };
 }
 
 async function loadBytes(game) {
@@ -899,16 +899,17 @@ async function loadBytes(game) {
 }
 
 async function addFiles(files) {
-  let first = null, bad = 0, known = 0, failed = '', short = 0;
+  let first = null, bad = 0, known = 0, same = 0, failed = '', short = 0;
   for (const file of files) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       let info = null;
       try { info = parseDemo(bytes); } catch (e) { /* not a demo */ }
       if (!info || !info.teams.length) { bad++; continue; }
-      const { game, created, rejected } = await uploadDemo(bytes, file.name, dateFromName(file.name, file.lastModified));
+      const { game, created, rejected, duplicate } = await uploadDemo(bytes, file.name, dateFromName(file.name, file.lastModified));
       if (rejected) { short++; continue; }
-      if (!created) known++;
+      if (duplicate) same++;
+      else if (!created) known++;
       first ??= game;
       renderGames();
     } catch (e) { console.error(e); failed = String(e.message || e); break; }
@@ -918,6 +919,7 @@ async function addFiles(files) {
   const notes = [];
   if (short) notes.push(`${short} demo${short > 1 ? 's are' : ' is'} not kept: under 5 minutes with no winner.`);
   if (known) notes.push(`${known} demo${known > 1 ? 's were' : ' was'} already in the library.`);
+  if (same) notes.push(`${same} demo${same > 1 ? 's were' : ' was'} another player's recording of a game already in the library, and ${same > 1 ? 'were' : 'was'} not added again.`);
   if (bad) notes.push(`${bad} file${bad > 1 ? 's were' : ' was'} not a Hedgewars demo and ${bad > 1 ? 'were' : 'was'} skipped.`);
   if (failed) notes.push(`Upload stopped: ${failed}`);
   if (first && (files.length === 1 || !S.game)) await openGame(first);

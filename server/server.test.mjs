@@ -284,9 +284,9 @@ test('the release a demo was recorded with picks the engine; one without an engi
     const up = (name, seed) => fetch(`${s.base}/api/demos?name=${encodeURIComponent(name)}`, { method: 'POST', body: demoBytes(seed) }).then((r) => r.json());
     const old = await up('2019-01-03_22-39_13337-bb074fa5c532.55.hwd', 'p55');
     assert.equal(old.demo.protocol, 55);
-    const none = await up('2017-01-09_20-57_11267-9621fdcad965.51.hwd', 'p51');
-    assert.equal(none.demo.protocol, 51);
-    assert.equal(none.demo.pending, false);   // no engine for 0.9.22: not worked out, not failed
+    const none = await up('2015-06-20_20-57_10715-dd5e2427b3b2.49.hwd', 'p49');
+    assert.equal(none.demo.protocol, 49);
+    assert.equal(none.demo.pending, false);   // no engine for 0.9.21: not worked out, not failed
     const named = await up('Snow Epic Battle.hwd', 'pnone');
     assert.equal(named.demo.protocol, null);  // the name does not say: the analysis finds out
     const list = await until(async () => { const l = await (await fetch(`${s.base}/api/demos`)).json(); return l.filter((m) => m.analyzed).length === 2 && l; });
@@ -297,14 +297,30 @@ test('the release a demo was recorded with picks the engine; one without an engi
   } finally { await s.close(); }
 });
 
+// players' moves (records with a two-byte tick at the end), as many as `count`, the first one `first`
+function moves(count, first = 'L') {
+  return Buffer.concat(Array.from({ length: count }, (_, k) => Buffer.from([3, (k ? 'R' : first).charCodeAt(0), 0, k + 1])));
+}
+
 test('the same game recorded by another player is not stored twice', async () => {
   const s = await start();
   try {
-    const first = await (await fetch(`${s.base}/api/demos?name=a.59.hwd`, { method: 'POST', body: demoBytes('same') })).json();
-    // another recording of that game: other bytes, the same seed
-    const other = Buffer.concat([demoBytes('same'), Buffer.from([2, 0x73, 0x41])]);
+    const first = await (await fetch(`${s.base}/api/demos?name=a.59.hwd`, { method: 'POST', body: Buffer.concat([demoBytes('same'), moves(30)]) })).json();
+    // another recording of that game: other bytes (a keepalive and chat of its own), the same seed
+    // and moves, and it ends earlier
+    const other = Buffer.concat([demoBytes('same'), Buffer.from([3, 0x2b, 0, 0]), moves(20), Buffer.from([2, 0x73, 0x41])]);
     const r = await (await fetch(`${s.base}/api/demos?name=b.59.hwd`, { method: 'POST', body: other })).json();
     assert.equal(r.created, false); assert.equal(r.duplicate, true); assert.equal(r.demo.id, first.demo.id);
     assert.equal((await (await fetch(`${s.base}/api/demos`)).json()).length, 1);
+  } finally { await s.close(); }
+});
+
+test('a later game in the same room has the same seed but other moves: it is stored', async () => {
+  const s = await start();
+  try {
+    await fetch(`${s.base}/api/demos?name=a.59.hwd`, { method: 'POST', body: Buffer.concat([demoBytes('room'), moves(30)]) });
+    const r = await (await fetch(`${s.base}/api/demos?name=b.59.hwd`, { method: 'POST', body: Buffer.concat([demoBytes('room'), moves(30, 'U')]) })).json();
+    assert.equal(r.created, true);
+    assert.equal((await (await fetch(`${s.base}/api/demos`)).json()).length, 2);
   } finally { await s.close(); }
 });

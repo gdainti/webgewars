@@ -36,6 +36,7 @@ import { createTableSource, matchDemos, seasonsView } from './sheet.mjs';
 import { digest, performance } from './digest.mjs';
 import { createAnalyzer, ANALYSIS_VERSION } from './analyzer.mjs';
 import { protocolFromName, isSupported, DEFAULT_PROTOCOL, DETECT_ORDER } from '../demo/versions.js';
+import { movePrints, sameGame } from './samegame.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -94,9 +95,14 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     }
     if (changed) await saveMeta(meta);
   }
-  // The same game recorded by another player is another file (another id), but has the same seed:
-  // it is not stored twice.
-  const bySeed = (seed) => (seed ? [...demos.values()].find((m) => m.seed === seed) : undefined);
+  // The same game recorded by another player is another file (another id): it is found by its seed
+  // and its players' moves (server/samegame.mjs) and not stored twice. The moves' prints are kept
+  // here only, worked out from the stored files.
+  const prints = new Map();
+  for (const meta of demos.values()) {
+    try { prints.set(meta.id, movePrints(new Uint8Array(await fsp.readFile(file(meta.id, 'hwd'))))); } catch { prints.set(meta.id, []); }
+  }
+  const findSameGame = (seed, p) => (seed ? [...demos.values()].find((m) => sameGame({ seed, prints: p }, { seed: m.seed, prints: prints.get(m.id) ?? [] })) : undefined);
   // what a client gets: the stored facts plus the game's row of the games table, when there is one
   const publicMeta = async (m) => ({ ...m, pending: wanted(m), table: matchDemos(await table.get(), demos.values()).get(m.id) ?? null });
 
@@ -232,7 +238,8 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       let info;
       try { info = parseDemo(bytes); } catch { info = null; }
       if (!info || !info.teams.length || !info.seed) return json(res, 422, { error: 'not a Hedgewars demo file' });
-      const same = bySeed(info.seed);
+      const movesHere = movePrints(bytes);
+      const same = findSameGame(info.seed, movesHere);
       if (same) return json(res, 200, { created: false, duplicate: true, demo: await publicMeta(same) });
 
       const name = cleanName(url.searchParams.get('name')) || `${id.slice(0, 12)}.hwd`;
@@ -248,6 +255,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         analyzed: false, summary: null, thumb: null, error: null,
       };
       await writeAtomic(file(id, 'hwd'), bytes);
+      prints.set(id, movesHere);
       await saveMeta(meta);
       demos.set(id, meta);
       workNext().catch((e) => log(`[analysis] ${e.message}`));
