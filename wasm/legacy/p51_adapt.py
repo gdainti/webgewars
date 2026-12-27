@@ -69,3 +69,7 @@ begin
         ("ThinkThread:= SDL_CreateThread(@Think{$IFDEF SDL2}, 'think'{$ENDIF}, Me);",
          "{$IFDEF WEBGL}\nThink(Me);\n{$ELSE}\nThinkThread:= SDL_CreateThread(@Think{$IFDEF SDL2}, 'think'{$ENDIF}, Me);\n{$ENDIF}", 1),
 }
+# the browser's mouse kept from the engine while a turn is tried: trying a turn is for 1.0.0 games only
+ADAPT['                    ProcessMouseMotion(event.motion.xrel, event.motion.yrel);'] = None
+ADAPT['                        if (GameState >= gsGame) then ProcessMouseButton(event.button, true);'] = None
+ADAPT['                    if (GameState >= gsGame) then ProcessMouseButton(event.button, false);'] = None

@@ -20,3 +20,7 @@ ADAPT = {
     # one music load (no separate Sudden Death music yet)
     'Mix_LoadMUS_RW(rwopsOpenRead(s))': ('Mix_LoadMUS_RW(rwopsOpenRead(s))', 'Mix_LoadMUS_RW(rwopsOpenRead(s), 1)', 1),
 }
+# the browser's mouse kept from the engine while a turn is tried: trying a turn is for 1.0.0 games only
+ADAPT['                    ProcessMouseMotion(event.motion.xrel, event.motion.yrel);'] = None
+ADAPT['                        if (GameState >= gsGame) then ProcessMouseButton(event.button, true);'] = None
+ADAPT['                    if (GameState >= gsGame) then ProcessMouseButton(event.button, false);'] = None

@@ -18,3 +18,7 @@ ADAPT = {
     # no EraseLandRectRaw (hand-drawn map clearing) in 0.9.24
     "        LandPixels[ty, tx]:= 0;\n        Land[Y + ty, X + tx]:= 0;": None,
 }
+# the browser's mouse kept from the engine while a turn is tried: trying a turn is for 1.0.0 games only
+ADAPT['                    ProcessMouseMotion(event.motion.xrel, event.motion.yrel);'] = None
+ADAPT['                        if (GameState >= gsGame) then ProcessMouseButton(event.button, true);'] = None
+ADAPT['                    if (GameState >= gsGame) then ProcessMouseButton(event.button, false);'] = None

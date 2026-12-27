@@ -431,6 +431,12 @@ patch('hwengine.pas', [
     ('                    if (GameState >= gsGame) then ProcessMouseButton(event.button, false);',
      '                    if (GameState >= gsGame) and (not TryTurn) then ProcessMouseButton(event.button, false);'),
 ])
+# The zoom eases towards where the wheel asked by game time that passes; in a pause none does, and
+# the picture never zoomed. A frame that moves the game on by nothing (paused) goes there at once.
+patch('uWorld.pas', [
+    ('procedure DrawWorld(Lag: LongInt);\nbegin\n    if ZoomValue < zoom then',
+     'procedure DrawWorld(Lag: LongInt);\nbegin\n    if Lag = 0 then\n        zoom:= ZoomValue;\n    if ZoomValue < zoom then'),
+])
 print('engine patched')
 
 # --- bots: the engine thinks on a thread of its own, which this build does not have. Think inline
