@@ -68,6 +68,11 @@ a theme object that came later moves where the others are placed). `demo/version
 - The list opens with the newest game on top, The Specialists only and short games hidden; it can be
   ordered by date or by season (with a heading and score per season) and filtered by game type,
   theme, winner and season.
+- The search box above the filters takes any text: the games whose date (as shown, or as in the file
+  name: `2018-07`), game type, map, theme, release, season (`season 12`) or players (as shown,
+  merged, or by team name) have it. Text that some game has as typed is looked for as a whole
+  (`O O O O O`, `season 12`); otherwise every word has to be there somewhere (`elder snow`). Esc in
+  the box clears it. The search is not kept over a reload; the filters are.
 - Not kept at all: a game of under 5 minutes that nobody won (a false start, a restart, players
   leaving) and a small file the engine cannot replay. The server drops such a demo with its media
   once it is analysed and remembers it in `data/rejected.json`, so the same file is refused later.

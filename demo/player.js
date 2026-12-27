@@ -1405,7 +1405,29 @@ el.fTheme.onchange = () => { F.theme = el.fTheme.value; saveFilters(); renderGam
 el.fWinner.onchange = () => { F.winner = el.fWinner.value; saveFilters(); renderGames(); };
 el.fSeason.onchange = () => { F.season = el.fSeason.value; saveFilters(); renderGames(); };
 
+// The search box: the games that have what was typed as it stands ("season 12", "O O O O O"), and
+// when none has, those that have each of its words somewhere ("elder snow"). Looked for in what a
+// game's row says (the date as shown and as in the file name, game type, theme, map, release, season) or in
+// its players' names, as shown, merged, and their team names.
+F.text = '';
+const searchText = (g) => [
+  dateFmt.format(new Date(g.date)), new Date(g.date).toISOString().slice(0, 10), g.name, g.script || 'Normal game',
+  g.theme, g.theme && themeLabel(g.theme), g.map || 'random map', releaseName(protocolOf(g) ?? DEFAULT_PROTOCOL),
+  g.table && g.table.season ? `season ${g.table.season}` : '',
+  ...playerLabels(g.teams), ...playerLabels(g.teams, true), ...g.teams.map((t) => t.name),
+].filter(Boolean).join(' \n ').toLowerCase();
+const searchWords = () => F.text.toLowerCase().split(/\s+/).filter(Boolean);
+// what was typed, as a whole, ending where a word ends: "season 1" is not season 12
+const searchPhrase = () => {
+  const p = F.text.toLowerCase().trim().replace(/\s+/g, ' ');
+  return p && new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'u');
+};
+$('f-text').addEventListener('input', (e) => { F.text = e.target.value; renderGames(); });
+$('f-text').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.target.value = ''; F.text = ''; renderGames(); } e.stopPropagation(); });
+
 function renderGames() {
+  const words = searchWords(), phrase = searchPhrase();
+  const whole = words.length > 1 && S.games.some((g) => phrase.test(searchText(g).replace(/\s+/g, ' ')));
   // the default game type applies only while the library has such games
   if (F.script === DEFAULT_SCRIPT && !F.scriptChosen && S.games.length && !S.games.some((g) => scriptOf(g) === DEFAULT_SCRIPT)) F.script = '';
   // a kept filter that no game in the library fits any more (a winner now counted under another name, say) is let go
@@ -1428,12 +1450,13 @@ function renderGames() {
   const seasonKey = (g) => seasonOf(g) || (dir < 0 ? -Infinity : Infinity);
   const games = S.games
     .filter((g) => !(F.hideShort && isShort(g) && g !== S.game))
+    .filter((g) => !words.length || (whole ? phrase.test(searchText(g).replace(/\s+/g, ' ')) : words.every((w) => searchText(g).includes(w))))
     .filter((g) => (!F.script || scriptOf(g) === F.script) && (!F.theme || g.theme === F.theme) && (!F.winner || winnersOf(g).includes(F.winner)) && (!F.season || String(seasonOf(g)) === F.season))
     .sort((a, b) => (bySeason ? dir * (seasonKey(a) - seasonKey(b)) || dir * (((a.table && a.table.numberInSeason) || 0) - ((b.table && b.table.numberInSeason) || 0)) : 0)
       || dir * (a.date - b.date) || a.name.localeCompare(b.name));
   el.gamecount.textContent = !S.games.length ? '' : games.length === S.games.length ? `(${games.length})` : `(${games.length}/${S.games.length})`;
   if (S.games.length && !games.length) {
-    el.games.innerHTML = '<p class="dim pad">No game matches these filters.</p>';
+    el.games.innerHTML = `<p class="dim pad">No game matches ${words.length ? 'this search' + (F.script || F.theme || F.winner || F.season || F.hideShort ? ' with these filters' : '') : 'these filters'}.</p>`;
     return;
   }
   if (!games.length) {
