@@ -4,7 +4,9 @@
 // Add a person as  'name to show': ['other nick', 'team name', ...].
 export const SAME_PLAYER = {
   Arond: ['O O O O O'],   // his team: older releases record no owner for the recording player's own team
-  NotToday: ['Not today', 'NotToday4', 'Elder', 'Максим'],
+  NotToday: ['Not today', 'NotToday4', 'Elder', 'Максим', 'Гость12340'],
+  gdainti: ['_gdainti'],
+  FreeWind: ['Fair'],
 };
 
 export const normName = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
