@@ -3,7 +3,7 @@
 # The engine's C calls fpcrtl_glShaderSource without a declaration; only there it is mapped to the GL call
 # (rtl/misc.c defines the wrapper itself and must not see the mapping).
 set -e
-B=/wasm/build; HW=$B/hw; C=$B/c; O=$B/obj; OPT=${OPT:--O3}
+B=${B:-/wasm/build}; HW=$B/hw; C=$B/c; O=$B/obj; OPT=${OPT:--O3}
 mkdir -p $O/engine $O/rtl $O/lua $O/physfs $O/physlayer $B/out
 
 if [ ! -d $B/physfs ]; then

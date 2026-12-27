@@ -11,3 +11,4 @@ node_modules
 
 # Engine build tree (a clone of the game's source, toolchain caches, objects)
 /wasm/build/
+/wasm/build[0-9]*/
