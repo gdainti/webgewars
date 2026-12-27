@@ -1107,14 +1107,22 @@ async function loadModes() {
   try { S.modes = await api('modes'); } catch (e) { console.error(e); }
   if (!seasonsEl.hidden && seasonsShown.kind === 'mode') paintSeasons();
 }
-function showSeasons(show, what) {
+// where the stats were scrolled to when a game was opened from them, by address: Back goes there again
+const statsScroll = new Map();
+const statsAddress = () => (seasonsShown.kind === 'all' ? '#seasons' : `#${seasonsShown.kind}=${encodeURIComponent(seasonsShown.id)}`);
+function showSeasons(show, what, { keepAddress = false } = {}) {
   seasonsEl.hidden = !show;
-  if (!show) { if (S.game) noteGameInAddress(S.game); else try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ } return; }
+  if (!show) {
+    if (keepAddress) return;
+    if (S.game) noteGameInAddress(S.game); else try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+    return;
+  }
   if (what) seasonsShown = what;
   if (S.M && !S.paused) { S.paused = true; }
-  try { history.replaceState(null, '', seasonsShown.kind === 'all' ? '#seasons' : `#${seasonsShown.kind}=${encodeURIComponent(seasonsShown.id)}`); } catch (e) { /* ignore */ }
+  try { history.replaceState(null, '', statsAddress()); } catch (e) { /* ignore */ }
   paintSeasons();
-  seasonsEl.scrollTop = 0;
+  seasonsEl.scrollTop = statsScroll.get(statsAddress()) || 0;
+  statsScroll.delete(statsAddress());
   loadSeasons();   // the table may have changed since the page was opened
   if (seasonsShown.kind === 'mode') loadModes();
 }
@@ -1133,7 +1141,10 @@ seasonsBody.addEventListener('click', (e) => {
   e.preventDefault();
   const game = S.games.find((g) => g.id === link.dataset.demo);
   if (!game) return;
-  showSeasons(false);
+  // the game gets an entry of its own in the history, so Back returns to these stats where they were
+  statsScroll.set(statsAddress(), seasonsEl.scrollTop);
+  try { history.pushState(null, '', '#g=' + game.id.slice(0, 16)); } catch (e) { /* not allowed here */ }
+  showSeasons(false, null, { keepAddress: true });
   const tick = link.dataset.tick != null ? Number(link.dataset.tick) : null;
   // a record points at a moment: go there once the game is up
   openGame(game).then(() => { if (tick != null && S.game === game && S.M) seek(tick); });
@@ -1246,7 +1257,11 @@ async function followLink() {
   if (S.game === game && S.M && Number.isFinite(t) && t > 0) { S.paused = true; seek(t * 1000); }
   return true;
 }
-addEventListener('hashchange', () => { if (!S.game || !location.hash.includes(S.game.id.slice(0, 16))) followLink(); });
+addEventListener('hashchange', () => {
+  // Forward again to the game that is still open under the stats: just put the stats away
+  if (S.game && location.hash.includes(S.game.id.slice(0, 16))) { if (!seasonsEl.hidden) showSeasons(false, null, { keepAddress: true }); return; }
+  followLink();
+});
 
 // The owner's browser (localStorage admin = the server's ADMIN_TOKEN) can delete a game: asked to
 // confirm each time, never for the token. The server checks the token; a wrong one deletes nothing.
