@@ -649,6 +649,10 @@ function openShot(game, i, isVideo = false) {
   img.hidden = isVideo; video.hidden = !isVideo;
   if (isVideo) { S.paused = true; video.src = url; video.play().catch(() => {}); } else img.src = url;
   $('lightbox-info').textContent = `${game !== S.game ? dateFmt.format(new Date(game.date)) + ' · ' : ''}${fmt(item.tick)}${isVideo ? ` · ${fmt(item.seconds * 1000)} long` : ''}${item.addedAt ? ' · taken ' + dateFmt.format(new Date(item.addedAt)) : ''}`;
+  // a recording's own page: a link to paste into a chat, which previews it (server: sharePage)
+  const share = isVideo ? `${location.origin}/v/${game.id.slice(0, 16)}/${/^\d{10}-\d{5}-([0-9a-z]+)/.exec(item.file)[1]}` : '';
+  $('lightbox-share').hidden = !isVideo; $('lightbox-share').dataset.url = share;
+  $('lightbox-share').textContent = 'Copy link';
   const dl = $('lightbox-dl'); dl.href = url; dl.download = isVideo ? shotName(game, item).replace(/\.png$/, '.webm') : shotName(game, item);
   $('lightbox-go').textContent = game === S.game ? 'Go to this moment' : 'Open the game at this moment';
   $('lightbox-del').hidden = !(item.mine || isAdmin());
@@ -672,6 +676,11 @@ el.shots.addEventListener('click', (e) => {
   renderShots();
 });
 $('lightbox-close').onclick = closeShot;
+$('lightbox-share').onclick = async (e) => {
+  const b = e.currentTarget, link = b.dataset.url;
+  try { await navigator.clipboard.writeText(link); b.textContent = 'Link copied ✓'; }
+  catch { prompt('The link to this recording:', link); }   // no clipboard here (an address that is not https)
+};
 // delete what is open: one's own screenshot or video, or any for the owner
 $('lightbox-del').onclick = async () => {
   if (!shown) return;

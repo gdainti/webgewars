@@ -156,6 +156,10 @@ toggling music starts a new one.
 - Both are stored on the server with the game (`data/shots/<id>/`, `data/videos/<id>/`) and shown
   to everyone under the Media tab, grouped by game; one can be opened, downloaded, or used to jump
   to its moment. Limits: 200 screenshots (4 MB each) and 30 videos (200 MB each) per game.
+- An open video's **Copy link** gives its own page, `/v/<game>/<stamp>`, to paste into a chat: the
+  page's preview tags (a picture, the title, the video) give Telegram and the like a preview, and
+  opened it plays the video and links to the game at that moment. The picture is the game's
+  screenshot nearest the video, else the map's thumbnail.
 - The browser that made a screenshot or video can delete it: each browser keeps a secret of its
   own, a hash of which goes into the file name.
 - The address follows the open game (`#g=<first digits of its id>`); “🔗 link” copies one that also
