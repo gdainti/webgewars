@@ -109,9 +109,13 @@ that jump could be made, or another shot would have done better. The game is sav
 keyframe. The engine then treats the turn's team as local, the way it treats one's own team in a
 network game (`HW_TakeOver`), stops reading the demo, and takes the keys as the game's own commands
 (`HW_Command`): ←→ walk, ↑↓ aim, Space fires (hold to charge), Enter / Backspace jump, Shift precise aim,
-Tab next hog, 1–5 timer, F1–F10 weapon slots. The bar under the game lists the hog's weapons
-(`HW_AmmoCount`); a click puts one in hand. Weapons aimed with the mouse (girder, air strike,
-teleport) cannot be placed yet.
+Tab next hog, 1–5 timer, F1–F10 weapon slots. The mouse is the game's, as in the game: the right
+button opens the game's weapon menu, a click picks from it, and a click on the map sets the target
+of a weapon that needs one (air strike, girder, teleport, ...). The page hands the mouse to the
+engine (`HW_Mouse`), which makes it its cursor only while the menu is open or a weapon wants a
+target, so the camera stays the viewer's otherwise; dragging still moves it. The bar under the
+game also lists the hog's weapons (`HW_AmmoCount`); a click there puts one in hand. Mouse only: a
+touch screen has the bar and no targets.
 
 When the turn ends the game stops: **↺ Try again** (Enter) goes back to where you took over and
 hands it to you once more, **▶ Return to demo** (Esc) goes back there and the game plays on as it was

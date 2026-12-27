@@ -775,8 +775,27 @@ async function ensurePacks() {
   let pinch = 0;
   const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   const live = () => S.M && !S.booting && S.M._hwengine_HW_GameState() >= HW_STATE.game;
+  // while a turn is tried the mouse is the game's, as in the game: it moves the cursor, the right
+  // button opens the weapon menu, a click (not a drag) picks from it or sets the weapon's target
+  let press = null;
+  const tryMouse = (e) => {
+    if (!S.try || S.try.over || !S.canvas) return;
+    const r = S.canvas.getBoundingClientRect(), cw = S.canvas.width, ch = S.canvas.height;
+    if (!r.width || !r.height || !cw || !ch) return;
+    // the picture keeps its shape inside the element, with bars at the sides or above and below
+    const k = Math.min(r.width / cw, r.height / ch), pw = cw * k, ph = ch * k;
+    const left = r.left + (r.width - pw) / 2, top = r.top + (r.height - ph) / 2;
+    const x = Math.round((e.clientX - left) / pw * 10000), y = Math.round((e.clientY - top) / ph * 10000);
+    try { S.M._hwengine_HW_Mouse(Math.max(0, Math.min(10000, x)), Math.max(0, Math.min(10000, y))); } catch (err) { /* engine gone */ }
+  };
+  el.stage.addEventListener('contextmenu', (e) => { if (S.try) e.preventDefault(); });
   el.stage.addEventListener('pointerdown', (e) => {
     if (e.target.closest('#tryend')) return;   // the try's buttons, not a camera drag
+    if (S.try && !S.try.over && e.pointerType === 'mouse') {
+      tryMouse(e);
+      if (e.button === 2) { e.preventDefault(); tryCommand('ammomenu'); return; }
+      if (e.button === 0) press = { x: e.clientX, y: e.clientY };
+    }
     if (e.button !== 0 || !S.M) return;
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 2) { pinch = spread(); try { el.stage.setPointerCapture(e.pointerId); } catch (err) { /* pointer gone */ } return; }
@@ -786,6 +805,7 @@ async function ensurePacks() {
     el.stage.classList.add('dragging');
   });
   el.stage.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') tryMouse(e);
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size >= 2) {
       if (fingers.size > 2 || !live() || !pinch) return;
@@ -806,7 +826,11 @@ async function ensurePacks() {
     if (dx || dy) try { S.M._hwengine_HW_Pan(dx, dy); } catch (err) { /* engine gone */ }
   });
   const end = () => { drag = null; el.stage.classList.remove('dragging'); };
-  el.stage.addEventListener('pointerup', (e) => { fingers.delete(e.pointerId); end(); });
+  el.stage.addEventListener('pointerup', (e) => {
+    fingers.delete(e.pointerId); end();
+    if (press && S.try && !S.try.over && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) { tryMouse(e); tryCommand('put'); }
+    press = null;
+  });
   el.stage.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); end(); });
   el.stage.addEventListener('wheel', (e) => {
     if (!live()) return;

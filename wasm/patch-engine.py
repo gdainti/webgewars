@@ -258,7 +258,7 @@ begin"""),
 patch('hwengine.pas', [
     ('function HW_LandPreview: pointer; cdecl; export;\n\nprocedure preInitEverything();',
      'function HW_LandPreview: pointer; cdecl; export;\nfunction HW_Pan(dx, dy: LongInt): LongInt; cdecl; export;\n'
-     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\nfunction HW_Camera(follow, announce: LongInt): LongInt; cdecl; export;\nfunction HW_ChatHistory(show: LongInt): LongInt; cdecl; export;\nfunction HW_TakeOver: LongInt; cdecl; export;\nfunction HW_Command(cmd: PChar): LongInt; cdecl; export;\nfunction HW_AmmoCount(a: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
+     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\nfunction HW_Camera(follow, announce: LongInt): LongInt; cdecl; export;\nfunction HW_ChatHistory(show: LongInt): LongInt; cdecl; export;\nfunction HW_TakeOver: LongInt; cdecl; export;\nfunction HW_Command(cmd: PChar): LongInt; cdecl; export;\nfunction HW_AmmoCount(a: LongInt): LongInt; cdecl; export;\nfunction HW_Mouse(x, y: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
     ('var n: LongInt;\nbegin\n    fastScrolling:= true;\n',
      'var n: LongInt;\nbegin\n    fastScrolling:= true;\n'
      '    // no sounds for the skipped part, and cut whatever is still playing\n'
@@ -360,6 +360,15 @@ begin
     HW_Command:= 1
 end;
 
+// the mouse over the picture while a turn is tried, in 1/10000ths of its width and height (see uWorld)
+function HW_Mouse(x, y: LongInt): LongInt; cdecl; export;
+begin
+    TryMouse:= true;
+    TryMouseX:= x;
+    TryMouseY:= y;
+    HW_Mouse:= 0
+end;
+
 // what the current hog has of weapon a (1.0.0's numbering): the count (100 = without end), 0 none,
 // -2 not usable yet (a delay of some turns), -1 no hog or no such weapon. 1000 + count: the one in hand.
 function HW_AmmoCount(a: LongInt): LongInt; cdecl; export;
@@ -384,7 +393,7 @@ begin"""),
 # A turn taken over by the viewer (HW_TakeOver): the demo's commands are no longer read, and the
 # engine does not wait for them
 patch('uIO.pas', [
-    ('procedure NetGetNextCmd;\nprocedure doPut', 'procedure NetGetNextCmd;\nvar TryTurn: boolean;\nprocedure doPut'),
+    ('procedure NetGetNextCmd;\nprocedure doPut', 'procedure NetGetNextCmd;\nvar TryTurn: boolean;\n    TryMouse: boolean;\n    TryMouseX, TryMouseY: LongInt;\nprocedure doPut'),
     ('procedure NetGetNextCmd;\nvar tmpflag: boolean;\n    s: shortstring;\n    x32, y32: LongInt;\nbegin\n',
      'procedure NetGetNextCmd;\nvar tmpflag: boolean;\n    s: shortstring;\n    x32, y32: LongInt;\nbegin\nif TryTurn then\n    begin\n    isInLag:= false;\n    exit\n    end;\n'),
 ])
@@ -394,6 +403,33 @@ patch('uChat.pas', [
      'procedure chChatMessage(var s: shortstring);\nbegin\n    AddChatString(s)\nend;\n\n'
      'procedure SetChatHistory(show: boolean);\nbegin\n    showAll:= show\nend;'),
     ('procedure AddChatString(s: shortstring);\nprocedure DrawChat;', 'procedure AddChatString(s: shortstring);\nprocedure SetChatHistory(show: boolean);\nprocedure DrawChat;'),
+])
+# While a turn is tried the page gives the mouse (HW_Mouse): where it is over the picture, in
+# 1/10000ths of its width and height. It is the game's cursor while the weapon menu is open (screen
+# units, no zoom) or a weapon wants a target (zoomed units, as the target cursor is drawn); otherwise
+# the camera stays the viewer's. The browser's own mouse events do not reach the engine then.
+patch('uWorld.pas', [
+    ('    uCursor.updatePosition();\n{$ENDIF}\n',
+     '    uCursor.updatePosition();\n{$ENDIF}\n'
+     'if TryTurn and TryMouse and (bShowAmmoMenu or isCursorVisible) then\n'
+     '    if bShowAmmoMenu then\n'
+     '        begin\n'
+     '        CursorPoint.X:= TryMouseX * cScreenWidth div 10000 - cScreenWidth div 2;\n'
+     '        CursorPoint.Y:= cScreenHeight - TryMouseY * cScreenHeight div 10000\n'
+     '        end\n'
+     '    else\n'
+     '        begin\n'
+     '        CursorPoint.X:= round((TryMouseX / 5000 - 1) * cScreenWidth / zoom);\n'
+     '        CursorPoint.Y:= cScreenHeight - round(cScreenHeight / 2 + (TryMouseY / 5000 - 1) * cScreenHeight / zoom)\n'
+     '        end;\n'),
+])
+patch('hwengine.pas', [
+    ('                    ProcessMouseMotion(event.motion.xrel, event.motion.yrel);',
+     '                    if not TryTurn then ProcessMouseMotion(event.motion.xrel, event.motion.yrel);'),
+    ('                        if (GameState >= gsGame) then ProcessMouseButton(event.button, true);',
+     '                        if (GameState >= gsGame) and (not TryTurn) then ProcessMouseButton(event.button, true);'),
+    ('                    if (GameState >= gsGame) then ProcessMouseButton(event.button, false);',
+     '                    if (GameState >= gsGame) and (not TryTurn) then ProcessMouseButton(event.button, false);'),
 ])
 print('engine patched')
 
