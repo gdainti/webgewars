@@ -50,11 +50,13 @@ export function parseDemo(bytes) {
 
 // What to call each team on the page: the player who owns it, which is how people know each other.
 // The team's own name is used when the owner is not recorded, or when one player owns several teams.
-// merged: each person under one name (demo/players.js), for the winner filter; otherwise the nicks
-// as the game recorded them, which is what a game shows.
+// merged: each person under one name (demo/players.js), for the winner filter, which asks who
+// won: a person with two teams in a game is still that person. Otherwise the nicks as the game
+// recorded them, which is what a game shows, and a player with two teams is told apart by them.
 export function playerLabels(teams, merged = false) {
+  if (merged) return teams.map((t) => ownerOf(t) || t.name);
   const count = new Map();
-  const owners = teams.map((t) => (merged ? ownerOf(t) : t.owner));
+  const owners = teams.map((t) => t.owner);
   for (const o of owners) if (o) count.set(o, (count.get(o) || 0) + 1);
   return teams.map((t, i) => (owners[i] && count.get(owners[i]) === 1 ? owners[i] : t.name));
 }

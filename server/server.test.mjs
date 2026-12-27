@@ -351,8 +351,11 @@ test("one person's nicks and team name count as one player (demo/players.js)", a
   const game = [{ name: 'DOTA team', owner: 'Elder' }, { name: 'O O O O O', owner: '' }, { name: 'X', owner: 'bob' }];
   assert.deepEqual(playerLabels(game, true), ['NotToday', 'Arond', 'bob']);   // the winner filter
   assert.deepEqual(playerLabels(game), ['Elder', 'O O O O O', 'bob']);         // a game shows what it recorded
-  // two of one person's nicks in one game: one player with two teams, shown by the teams' names
-  assert.deepEqual(playerLabels([{ name: 'DOTA team', owner: 'Elder' }, { name: 'X', owner: 'not today' }], true), ['DOTA team', 'X']);
+  // one person with two teams in a game (two nicks, or one nick twice): the filter names the person,
+  // the game tells the teams apart by their names
+  assert.deepEqual(playerLabels([{ name: 'DOTA team', owner: 'Elder' }, { name: 'X', owner: 'not today' }], true), ['NotToday', 'NotToday']);
+  const twice = [{ name: 'AOW Heroes', owner: 'Arond' }, { name: 'O O O O O', owner: 'Arond' }];
+  assert.deepEqual([playerLabels(twice, true), playerLabels(twice)], [['Arond', 'Arond'], ['AOW Heroes', 'O O O O O']]);
   assert.equal(ownerOf({ name: 'Reds', owner: 'NotToday4' }), 'NotToday');
   assert.equal(ownerOf({ name: 'Reds', owner: '' }), '');
   assert.equal(ownerOf({ name: 'Reds', owner: 'FreeWind' }), 'FreeWind');
