@@ -26,10 +26,14 @@
         They must come from Hedgewars 1.0.0 (file names ending in <code>.59.hwd</code>).</p>
       </div>
       <div id="overlay" hidden></div>
+      <div id="tryend" hidden><p><b>The turn is over.</b></p><p class="dim">What you did is not part of the game: it goes back to the moment you took over.</p>
+        <p><button id="tryagain" class="primary">↺ Try again</button> <button id="tryreturn">▶ Return to demo</button></p><p class="dim">Enter: try again · Esc: return to demo</p></div>
       <div id="perf" hidden></div>
       <div id="camhint">drag to move the camera · wheel or pinch to zoom · double-click to reset zoom · H: follow the action / free camera · T: chat history · C: screenshot · R: record video · F: frame rate</div>
     </div>
 
+    <div id="trybar" hidden><div id="trywho"></div><div id="tryweapons"></div>
+      <div class="dim">←→ walk · ↑↓ aim · Space fire (hold to charge) · Enter / Backspace jump · Shift precise aim · Tab next hog · 1–5 timer · F1–F10 weapon slots · R record · Esc back to the demo</div></div>
     <div id="timeline">
       <div id="tgraph" title="Team health through the game — click to go there" hidden><svg preserveAspectRatio="none"></svg><i id="thead"></i><i id="thover" hidden></i></div>
       <div id="seekrow"><div id="marks"></div><input id="seek" type="range" min="0" max="1" value="0" step="1" disabled></div>
@@ -53,6 +57,7 @@
       <button id="rec" title="Record a video of the game picture with its sound (R). Press again to stop; it is kept under Media"><i class="recdot"></i></button>
       <button id="recturn" title="Record the whole current turn: goes to its start, records at normal speed and stops by itself when the turn ends"><i class="recdot"></i> turn</button>
       <button id="recreel" title="Record a highlights reel: the turns that hurt the most and the one that ended the game, in one video">🎬 highlights</button>
+      <button id="takeover" title="Play the rest of this turn yourself (P). When the turn ends the game stops: try again, or return to the demo. Nothing of it stays in the game." hidden>🎮 play turn</button>
       <button id="camera" title="Camera mode (H): follow the action, or stay where you put it">cam: follow</button>
       <label class="vol" title="Show team names above the hedgehogs"><input id="teamtags" type="checkbox"> team names</label>
       <button id="share" title="Copy a link that opens this game at this moment">🔗 link</button>

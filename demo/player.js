@@ -6,7 +6,7 @@
 // The engine cannot run backwards. Seeking back starts a fresh engine instance and fast-forwards it.
 import { parseDemo, hogById, playerLabels } from './hwd.js';
 import { buildTurns, computeStats, gameFacts, healthStory, dropRefused, ANALYSIS_VERSION } from './analysis.js';
-import { ammoName } from './ammo.js';
+import { ammoName, AMMO } from './ammo.js';
 import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
 import { renderSeasons, renderPlayer, renderSeasonRecap, renderRivalry, renderModes } from './seasons.js';
@@ -289,6 +289,7 @@ function frame(now) {
       if (done) { S.seekTarget = null; overlay(''); } else overlay(`Seeking… ${fmt(M._hwengine_HW_GameTicks())} / ${fmt(S.seekTarget)}`);
     } else {
       measure(now);
+      if (S.try && S.try.over) S.paused = true;   // after a try nothing plays on until it is put back
       S.acc += S.paused ? 0 : dt * S.speed;
       let n = Math.floor(S.acc);
       S.acc -= n;
@@ -365,6 +366,12 @@ function keyframe(M) {
 
 function updateUI() {
   const cur = ticksNow();
+  if (el.takeover) {
+    el.takeover.hidden = S.protocol !== 59;
+    el.takeover.disabled = !S.try && !canTry();
+    el.takeover.classList.toggle('on', !!S.try);
+    el.takeover.textContent = S.try ? '■ stop playing' : '🎮 play turn';
+  }
   el.time.textContent = `${fmt(cur)} / ${S.total ? fmt(S.total) : '–:––'}`;
   if (!S.dragging && S.total) el.seek.value = cur;
   if (S.total) $('thead').style.left = `${Math.min(100, +el.seek.value / S.total * 100).toFixed(3)}%`;
@@ -431,7 +438,7 @@ function saveScreenshot(M) {
     if (!blob || !game) return setStatus('Could not make the screenshot.', true);
     try {
       // kept on the server with the game, so everybody who opens the game sees it under Screens
-      const shot = await api(`demos/${game.id}/shots?tick=${tick}`, { method: 'POST', body: blob });
+      const shot = await api(`demos/${game.id}/shots?tick=${tick}${S.try ? '&try=1' : ''}`, { method: 'POST', body: blob });
       (game.shots ??= []).push(shot);
       game.shots.sort((a, b) => a.tick - b.tick || a.addedAt - b.addedAt);
       renderShots();
@@ -540,7 +547,7 @@ function startRecording() {
     }
     const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
     const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
-    REC.chunks = []; REC.startedAt = Date.now(); REC.startTick = ticksNow(); REC.game = S.game; REC.seconds = null;
+    REC.chunks = []; REC.startedAt = Date.now(); REC.startTick = ticksNow(); REC.game = S.game; REC.seconds = null; REC.isTry = !!S.try;
     REC.name = (S.game ? S.game.name : 'demo').replace(/\.hwd$/i, '').replace(/[^\w.-]+/g, '_');
     rec.ondataavailable = (e) => { if (e.data && e.data.size) REC.chunks.push(e.data); };
     rec.onstop = () => saveRecording(type || 'video/webm');
@@ -583,7 +590,7 @@ function saveRecording(type) {
   if (!game) return setStatus(`Video saved to your downloads: ${download()} (${mb} MB)`);
   // kept on the server with the game, like the screenshots; if that fails the file is not lost
   setStatus(`Saving the video (${mb} MB)…`);
-  api(`demos/${game.id}/videos?tick=${tick}&seconds=${seconds}`, { method: 'POST', body: blob }).then((video) => {
+  api(`demos/${game.id}/videos?tick=${tick}&seconds=${seconds}${REC.isTry ? '&try=1' : ''}`, { method: 'POST', body: blob }).then((video) => {
     (game.videos ??= []).push(video);
     game.videos.sort((a, b) => a.tick - b.tick || a.addedAt - b.addedAt);
     renderShots();
@@ -635,9 +642,9 @@ function renderShots() {
     if (!open) { html += '</section>'; continue; }
     if (!count(game)) html += '<p class="dim pad">No screenshots or videos of this game yet. While watching, press C (or 📷) for a screenshot and R (or ⏺) to record a video.</p>';
     const tiles = videos.map((v, i) =>
-      `<button class="shot video" data-g="${esc(game.id)}" data-v="${i}" title="Play"><video preload="metadata" muted src="${esc(videoUrl(game, v))}#t=0.5"></video><i>▶</i><span>${fmt(v.tick)} · ${fmt(v.seconds * 1000)} long</span></button>`)
+      `<button class="shot video" data-g="${esc(game.id)}" data-v="${i}" title="Play"><video preload="metadata" muted src="${esc(videoUrl(game, v))}#t=0.5"></video><i>▶</i>${v.try ? '<b class="trytag" title="A turn played by a viewer, not as in the game">🎮 try</b>' : ''}<span>${fmt(v.tick)} · ${fmt(v.seconds * 1000)} long</span></button>`)
       .concat(shots.map((s, i) =>
-        `<button class="shot" data-g="${esc(game.id)}" data-i="${i}" title="Open"><img loading="lazy" src="${esc(shotUrl(game, s))}" alt="Screenshot at ${fmt(s.tick)}"><span>${fmt(s.tick)}</span></button>`));
+        `<button class="shot" data-g="${esc(game.id)}" data-i="${i}" title="Open"><img loading="lazy" src="${esc(shotUrl(game, s))}" alt="Screenshot at ${fmt(s.tick)}">${s.try ? '<b class="trytag" title="A turn played by a viewer, not as in the game">🎮 try</b>' : ''}<span>${fmt(s.tick)}</span></button>`));
     if (tiles.length) html += `<div class="shotgrid">${tiles.join('')}</div>`;
     if (!current) html += `<p class="pad"><button data-open="${esc(game.id)}">Open this game</button></p>`;
     html += '</section>';
@@ -655,7 +662,7 @@ function openShot(game, i, isVideo = false) {
   const url = isVideo ? videoUrl(game, item) : shotUrl(game, item);
   img.hidden = isVideo; video.hidden = !isVideo;
   if (isVideo) { S.paused = true; video.src = url; video.play().catch(() => {}); } else img.src = url;
-  $('lightbox-info').textContent = `${game !== S.game ? dateFmt.format(new Date(game.date)) + ' · ' : ''}${fmt(item.tick)}${isVideo ? ` · ${fmt(item.seconds * 1000)} long` : ''}${item.addedAt ? ' · taken ' + dateFmt.format(new Date(item.addedAt)) : ''}`;
+  $('lightbox-info').textContent = `${item.try ? '🎮 A try: the turn played by a viewer, not as in the game · ' : ''}${game !== S.game ? dateFmt.format(new Date(game.date)) + ' · ' : ''}${fmt(item.tick)}${isVideo ? ` · ${fmt(item.seconds * 1000)} long` : ''}${item.addedAt ? ' · taken ' + dateFmt.format(new Date(item.addedAt)) : ''}`;
   // its own page: a link to paste into a chat, which previews it (server: sharePage). The address
   // bar shows it while it is open, so it can be copied from there too; closing puts the game's back.
   // (next to demo.html: the page's relative addresses stay as they are)
@@ -769,6 +776,7 @@ async function ensurePacks() {
   const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   const live = () => S.M && !S.booting && S.M._hwengine_HW_GameState() >= HW_STATE.game;
   el.stage.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('#tryend')) return;   // the try's buttons, not a camera drag
     if (e.button !== 0 || !S.M) return;
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 2) { pinch = spread(); try { el.stage.setPointerCapture(e.pointerId); } catch (err) { /* pointer gone */ } return; }
@@ -823,6 +831,7 @@ function fitStage() {
 new ResizeObserver(fitStage).observe($('left'));
 new ResizeObserver(fitStage).observe($('transport'));
 new ResizeObserver(fitStage).observe($('timeline'));   // the health graph comes in once the game is worked out
+new ResizeObserver(fitStage).observe($('trybar'));     // the bar of a turn being tried
 addEventListener('resize', fitStage);
 el.seek.addEventListener('input', () => { S.dragging = true; el.time.textContent = `${fmt(+el.seek.value)} / ${fmt(S.total)}`; });
 el.seek.addEventListener('change', () => { S.dragging = false; seek(+el.seek.value); });
@@ -850,6 +859,7 @@ document.addEventListener('keydown', (e) => {
     case 'c': case 'C': requestScreenshot(); break;
     case 'f': case 'F': togglePerf(); break;
     case 'r': case 'R': toggleRecording(); break;
+    case 'p': case 'P': takeOver(); break;
     case ' ': el.play.click(); break;
     case 'ArrowLeft': el.back.click(); break;
     case 'ArrowRight': el.fwd.click(); break;
@@ -871,7 +881,7 @@ const TRY_KEYS = {
   Enter: ['ljump'], Backspace: ['hjump'], Tab: ['switch'],
   1: ['timer 1'], 2: ['timer 2'], 3: ['timer 3'], 4: ['timer 4'], 5: ['timer 5'],
 };
-for (let i = 1; i <= 10; i++) TRY_KEYS['F' + i] = ['slot ' + (i - 1)];   // F1–F10: the weapon slots, as in the game
+for (let i = 1; i <= 10; i++) TRY_KEYS['F' + i] = ['slot ' + String.fromCharCode(48 + i)];   // F1–F10: the weapon slots, as in the game ('1' is the first)
 function canTry() {
   return S.M && S.protocol === 59 && !S.try && !S.over && S.seekTarget == null && !S.booting
     && S.M._hwengine_HW_GameState() === HW_STATE.game;
@@ -881,19 +891,50 @@ function takeOver() {
   const M = S.M, tick = M._hwengine_HW_GameTicks();
   const frame = S.kf.capture(tick);
   if (!M._hwengine_HW_TakeOver()) return false;
-  S.try = { frame, tick, over: false, held: new Set() };
+  S.try = { frame, tick, over: false, held: new Set(), weapons: '' };
   S.paused = false;
-  setStatus('You play this turn. Arrows move and aim, Space fires (hold to charge), Enter / Backspace jump, Tab switches hog, F1–F10 weapons, 1–5 timer. Esc stops.');
+  if (REC.recorder) REC.isTry = true;   // a recording that shows a try is marked as one
+  const turn = [...S.turns].reverse().find((t) => !t.placement && t.tick <= tick);
+  const who = turn && S.info && hogById(S.info, turn.hog);
+  $('trywho').innerHTML = `🎮 <b>You play ${who ? `${esc(who.team.owner || who.team.name)}'s ${esc(who.hog.name)}` : 'this turn'}</b> <span class="dim">— until the turn ends; then it goes back to ${fmt(tick)}</span>`;
+  $('tryend').hidden = true; $('trybar').hidden = false;
+  tryWeapons();
+  setStatus('');
   return true;
 }
+// the weapons the hog has, as buttons; the one in hand marked
+function tryWeapons() {
+  if (!S.try || !S.M) return;
+  const list = [];
+  for (let a = 1; a < AMMO.length; a++) {
+    let n; try { n = S.M._hwengine_HW_AmmoCount(a); } catch (e) { return; }
+    if (n === 0 || n === -1) continue;
+    const on = n >= 1000, count = on ? n - 1000 : n;
+    list.push(`<button data-ammo="${a}" class="${on ? 'on' : ''}"${count === -2 ? ' disabled title="Not usable yet in this game"' : ''}>${esc(AMMO[a])}${count > 1 && count < 100 ? ` ×${count}` : ''}</button>`);
+  }
+  const html = list.join('') || '<span class="dim">No weapons</span>';
+  if (html !== S.try.weapons) { $('tryweapons').innerHTML = html; S.try.weapons = html; }
+}
+setInterval(() => { if (S.try && !S.try.over) tryWeapons(); }, 300);
+$('tryweapons').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ammo]');
+  if (!b || !S.try) return;
+  tryCommand('setweap ' + String.fromCharCode(+b.dataset.ammo));
+  b.blur(); tryWeapons();
+});
 function tryCommand(cmd) {
   try { return S.M.ccall('hwengine_HW_Command', 'number', ['string'], [cmd]); } catch (e) { console.error(e); return 0; }
 }
 // a key while trying: true when it was the try's
 function tryKey(e, down) {
   if (e.key === 'Escape') { if (down) endTry(false); e.preventDefault(); return true; }
+  if (S.try.over) {   // the end panel: Enter tries again; nothing else plays on
+    if (down && e.key === 'Enter') endTry(true);
+    if (e.key === 'Enter' || e.key === ' ' || e.key.startsWith('Arrow') || e.key === '[' || e.key === ']') { e.preventDefault(); return true; }
+    return false;
+  }
   const k = TRY_KEYS[e.key];
-  if (!k || S.try.over) return false;
+  if (!k) return false;
   e.preventDefault();
   if (down) { if (e.repeat || S.try.held.has(e.key)) return true; S.try.held.add(e.key); tryCommand(k[0]); }
   else if (k[1] && S.try.held.delete(e.key)) tryCommand(k[1]);
@@ -901,13 +942,19 @@ function tryKey(e, down) {
 }
 document.addEventListener('keyup', (e) => { if (S.try) tryKey(e, false); });
 function tryEnded() {
-  setStatus('Your turn is over. ↺ Try again, or ▶ watch it as it was played.');
+  $('trybar').hidden = true; $('tryend').hidden = false;
+  // a recording of the try ends with it
+  if (REC.recorder && REC.isTry) stopRecording();
 }
+$('tryagain').onclick = () => endTry(true);
+$('tryreturn').onclick = () => endTry(false);
 // back to the moment the turn was taken over; again: take it over once more
 function endTry(again) {
   const t = S.try;
   if (!t) return;
   S.try = null;
+  $('trybar').hidden = true; $('tryend').hidden = true;
+  if (REC.recorder && REC.isTry && !again) stopRecording();
   try {
     S.kf.restore(t.frame);
     S.M._hwengine_HW_Restored();
@@ -916,6 +963,8 @@ function endTry(again) {
   S.acc = 0; S.over = false;
   if (again) takeOver(); else { S.paused = true; setStatus(''); }
 }
+el.takeover = $('takeover');
+el.takeover.onclick = () => { if (S.try) endTry(false); else takeOver(); el.takeover.blur(); };
 self.__try = { takeOver, endTry, tryCommand, canTry, state: () => S.try && { tick: S.try.tick, over: S.try.over },   // for testing
   ticks: () => S.M._hwengine_HW_GameTicks(), seek: (t) => seek(t), seeking: () => S.seekTarget != null, pause: () => { S.paused = true; },
   health: () => { const out = []; for (let id = 0; id < 128; id++) { const h = S.M._hwengine_HW_HogHealth(id); if (h >= 0) out.push(id + ':' + h); } return out.join(' '); } };

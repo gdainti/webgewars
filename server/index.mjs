@@ -344,9 +344,10 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         if (!Number.isInteger(tick) || tick < 0 || tick > 0x7fffffff) return json(res, 400, { error: 'bad tick' });
         await fsp.mkdir(dir, { recursive: true });
         if ((await listMedia(dir, SHOT_NAME)).length >= MAX_SHOTS_PER_DEMO) return json(res, 507, { error: 'this game has the most screenshots it can hold' });
-        const name = `${String(tick).padStart(10, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}${ownerTag(req) ? `-u${ownerTag(req)}` : ''}.png`;
+        const tried = url.searchParams.get('try') === '1';
+        const name = `${String(tick).padStart(10, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}${tried ? '-t' : ''}${ownerTag(req) ? `-u${ownerTag(req)}` : ''}.png`;
         await writeAtomic(path.join(dir, name), png);
-        return json(res, 201, { file: name, tick, addedAt: Date.now(), ...(ownerTag(req) ? { mine: true } : {}) });
+        return json(res, 201, { file: name, tick, addedAt: Date.now(), ...(tried ? { try: true } : {}), ...(ownerTag(req) ? { mine: true } : {}) });
       }
       if (parts.length === 5 && req.method === 'DELETE') return deleteMedia(req, res, dir, parts[4], SHOT_NAME);
       if (parts.length === 5 && req.method === 'GET' && SHOT_NAME.test(parts[4])) {
@@ -366,7 +367,8 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         }
         await fsp.mkdir(dir, { recursive: true });
         if ((await listMedia(dir, VIDEO_NAME)).length >= MAX_VIDEOS_PER_DEMO) { req.resume(); return json(res, 507, { error: 'this game has the most videos it can hold' }); }
-        const name = `${String(tick).padStart(10, '0')}-${String(seconds).padStart(5, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}${ownerTag(req) ? `-u${ownerTag(req)}` : ''}.webm`;
+        const tried = url.searchParams.get('try') === '1';
+        const name = `${String(tick).padStart(10, '0')}-${String(seconds).padStart(5, '0')}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}${tried ? '-t' : ''}${ownerTag(req) ? `-u${ownerTag(req)}` : ''}.webm`;
         const tmp = path.join(dir, `.${name}.part`);
         try {
           await receiveFile(req, tmp, MAX_VIDEO_BYTES, WEBM_MAGIC);
@@ -375,7 +377,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
           await fsp.rm(tmp, { force: true });
           throw e;
         }
-        return json(res, 201, { file: name, tick, seconds, addedAt: Date.now(), ...(ownerTag(req) ? { mine: true } : {}) });
+        return json(res, 201, { file: name, tick, seconds, addedAt: Date.now(), ...(tried ? { try: true } : {}), ...(ownerTag(req) ? { mine: true } : {}) });
       }
       if (parts.length === 5 && req.method === 'DELETE') return deleteMedia(req, res, dir, parts[4], VIDEO_NAME);
       if (parts.length === 5 && (req.method === 'GET' || req.method === 'HEAD') && VIDEO_NAME.test(parts[4])) {
@@ -428,7 +430,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'public, max-age=86400' });
       return res.end(req.method === 'HEAD' ? undefined : png);
     }
-    const { origin, e, title, about, game } = shareWords(req, meta, video.tick, `${video.seconds} s recording`);
+    const { origin, e, title, about, game } = shareWords(req, meta, video.tick, `${video.seconds} s recording${video.try ? ' of a try: the turn played by a viewer, not as in the game' : ''}`);
     const file = `${origin}/api/demos/${meta.id}/videos/${video.file}`, picture = `${origin}/v-${m[2]}-${m[3]}.png`;
     const page = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(title)}</title>
@@ -462,7 +464,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     const shots = meta ? await listMedia(path.join(shotDir, meta.id), SHOT_NAME) : [];
     const shot = shots.find((s) => SHOT_NAME.exec(s.file).groups.when === when);
     if (!shot) return json(res, 404, { error: 'no such screenshot' });
-    const { origin, e, title, about, game } = shareWords(req, meta, shot.tick, 'Screenshot');
+    const { origin, e, title, about, game } = shareWords(req, meta, shot.tick, shot.try ? 'Screenshot of a try: the turn played by a viewer, not as in the game' : 'Screenshot');
     const file = `${origin}/api/demos/${meta.id}/shots/${shot.file}`;
     const page = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(title)}</title>
@@ -588,9 +590,10 @@ const isId = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
 
 // <tick, 10 digits>-<when and a random part>.png: the name carries what the list needs
 // <tick>-<when and a random part>[-u<who made it>].png
-const SHOT_NAME = /^(?<tick>\d{10})-(?<when>[0-9a-z]{6,20})(?:-u(?<owner>[0-9a-f]{12}))?\.png$/;
+const SHOT_NAME = /^(?<tick>\d{10})-(?<when>[0-9a-z]{6,20})(?<try>-t)?(?:-u(?<owner>[0-9a-f]{12}))?\.png$/;
 // <tick>-<length in seconds, 5 digits>-<when and a random part>[-u<who made it>].webm
-const VIDEO_NAME = /^(?<tick>\d{10})-(?<seconds>\d{5})-(?<when>[0-9a-z]{6,20})(?:-u(?<owner>[0-9a-f]{12}))?\.webm$/;
+// -t: made while a viewer played a turn themselves (a try), not the game as it was
+const VIDEO_NAME = /^(?<tick>\d{10})-(?<seconds>\d{5})-(?<when>[0-9a-z]{6,20})(?<try>-t)?(?:-u(?<owner>[0-9a-f]{12}))?\.webm$/;
 const WEBM_MAGIC = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
 // Who made a screenshot or video: the browser sends a secret of its own (header X-Media-Key) and a
 // hash of it goes into the file name. Showing the same secret later proves the file is theirs.
@@ -609,6 +612,7 @@ async function listMedia(dir, pattern, mine = '') {
     const g = m.groups;
     const item = { file, tick: Number(g.tick), addedAt: parseInt(g.when.slice(0, -6), 36) || 0 };
     if (g.seconds) item.seconds = Number(g.seconds);
+    if (g.try) item.try = true;
     if (mine && g.owner === mine) item.mine = true;
     out.push(item);
   }

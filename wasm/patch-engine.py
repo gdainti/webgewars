@@ -258,7 +258,7 @@ begin"""),
 patch('hwengine.pas', [
     ('function HW_LandPreview: pointer; cdecl; export;\n\nprocedure preInitEverything();',
      'function HW_LandPreview: pointer; cdecl; export;\nfunction HW_Pan(dx, dy: LongInt): LongInt; cdecl; export;\n'
-     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\nfunction HW_Camera(follow, announce: LongInt): LongInt; cdecl; export;\nfunction HW_ChatHistory(show: LongInt): LongInt; cdecl; export;\nfunction HW_TakeOver: LongInt; cdecl; export;\nfunction HW_Command(cmd: PChar): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
+     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\nfunction HW_Camera(follow, announce: LongInt): LongInt; cdecl; export;\nfunction HW_ChatHistory(show: LongInt): LongInt; cdecl; export;\nfunction HW_TakeOver: LongInt; cdecl; export;\nfunction HW_Command(cmd: PChar): LongInt; cdecl; export;\nfunction HW_AmmoCount(a: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
     ('var n: LongInt;\nbegin\n    fastScrolling:= true;\n',
      'var n: LongInt;\nbegin\n    fastScrolling:= true;\n'
      '    // no sounds for the skipped part, and cut whatever is still playing\n'
@@ -358,6 +358,24 @@ begin
     if not TryTurn then exit;
     ParseCommand(StrPas(cmd), true);
     HW_Command:= 1
+end;
+
+// what the current hog has of weapon a (1.0.0's numbering): the count (100 = without end), 0 none,
+// -2 not usable yet (a delay of some turns), -1 no hog or no such weapon. 1000 + count: the one in hand.
+function HW_AmmoCount(a: LongInt): LongInt; cdecl; export;
+var p: PAmmo;
+begin
+    HW_AmmoCount:= -1;
+    if (CurrentHedgehog = nil) or (CurrentHedgehog^.Ammo = nil) or (CurrentTeam = nil) or (a <= 0) or (a > ord(High(TAmmoType))) then exit;
+    p:= GetAmmoEntry(CurrentHedgehog^, TAmmoType(a));
+    if p^.AmmoType <> TAmmoType(a) then
+        HW_AmmoCount:= 0
+    else if Ammoz[TAmmoType(a)].SkipTurns - CurrentTeam^.Clan^.TurnNumber >= 0 then
+        HW_AmmoCount:= -2
+    else
+        HW_AmmoCount:= p^.Count;
+    if (HW_AmmoCount > 0) and (CurrentHedgehog^.CurAmmoType = TAmmoType(a)) then
+        HW_AmmoCount:= 1000 + HW_AmmoCount
 end;
 
 function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;

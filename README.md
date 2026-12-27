@@ -102,6 +102,23 @@ a theme object that came later moves where the others are placed). `demo/version
   only when enabled) is downloaded once and kept in the browser's Cache Storage under its content
   hash, which the server sends as the ETag. A later visit only asks for the hash.
 
+### Playing a turn yourself (1.0.0 games)
+
+**🎮 play turn** (or P) hands the current turn to you: the rest of it is yours to play, to see whether
+that jump could be made, or another shot would have done better. The game is saved first, as a
+keyframe. The engine then treats the turn's team as local, the way it treats one's own team in a
+network game (`HW_TakeOver`), stops reading the demo, and takes the keys as the game's own commands
+(`HW_Command`): ←→ walk, ↑↓ aim, Space fires (hold to charge), Enter / Backspace jump, Shift precise aim,
+Tab next hog, 1–5 timer, F1–F10 weapon slots. The bar under the game lists the hog's weapons
+(`HW_AmmoCount`); a click puts one in hand. Weapons aimed with the mouse (girder, air strike,
+teleport) cannot be placed yet.
+
+When the turn ends the game stops: **↺ Try again** (Enter) goes back to where you took over and
+hands it to you once more, **▶ Return to demo** (Esc) goes back there and the game plays on as it was
+played. Nothing of the try stays in the game, nor in the seek keyframes. A recording or screenshot
+made during a try is marked 🎮 try, in the Media tab and on its share page, and a recording of a try
+stops with the turn. Older releases do not have it.
+
 ### Seeking and keyframes
 
 To avoid simulating from the first tick on every jump, the page takes a keyframe every 90 s of game
