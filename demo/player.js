@@ -790,11 +790,28 @@ async function ensurePacks() {
   el.stage.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); end(); });
   el.stage.addEventListener('wheel', (e) => {
     if (!live()) return;
+    // the game partly scrolled out of view: the wheel scrolls the page, back to it or on to the
+    // statistics below; a pinch (which comes as a wheel with Ctrl) zooms all the same
+    const r = el.stage.getBoundingClientRect(), box = $('left').getBoundingClientRect();
+    if (!e.ctrlKey && (r.top < box.top - 1 || r.bottom > box.bottom + 1)) return;
     e.preventDefault();
     try { S.M._hwengine_HW_Zoom(e.deltaY > 0 ? -1 : 1); } catch (err) { /* engine gone */ }
   }, { passive: false });
   el.stage.addEventListener('dblclick', () => { if (live()) try { S.M._hwengine_HW_Zoom(0); } catch (err) { /* engine gone */ } });
 }
+// The game picture as large as fits with its timeline and buttons under it in the window, so those
+// are always in view and the page needs no scrolling to play (the statistics below still scroll).
+function fitStage() {
+  const left = $('left'), tl = $('timeline'), tr = $('transport');
+  const pad = parseFloat(getComputedStyle(left).paddingTop) || 0;
+  const under = tl.offsetHeight + tr.offsetHeight + (tr.getBoundingClientRect().top - tl.getBoundingClientRect().bottom) + (tl.getBoundingClientRect().top - el.stage.getBoundingClientRect().bottom);
+  const room = left.clientHeight - 2 * pad - under - 4;
+  el.stage.style.maxHeight = Math.max(220, Math.floor(room)) + 'px';
+}
+new ResizeObserver(fitStage).observe($('left'));
+new ResizeObserver(fitStage).observe($('transport'));
+new ResizeObserver(fitStage).observe($('timeline'));   // the health graph comes in once the game is worked out
+addEventListener('resize', fitStage);
 el.seek.addEventListener('input', () => { S.dragging = true; el.time.textContent = `${fmt(+el.seek.value)} / ${fmt(S.total)}`; });
 el.seek.addEventListener('change', () => { S.dragging = false; seek(+el.seek.value); });
 
