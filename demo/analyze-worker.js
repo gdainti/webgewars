@@ -1,25 +1,36 @@
 // Runs a whole demo headless (no drawing) and reports the analysis events the patched engine raises,
 // the health of every hog at the end, and the shape of the map.
-// Jobs are handled one at a time: { id, demo: ArrayBuffer } -> { id, progress } ... { id, done | error }
-importScripts('engine/hwengine.js', 'mount.js');
+// Jobs are handled one at a time: { id, demo: ArrayBuffer, engine, overlay } -> { id, progress } ... { id, done | error }
+// engine: the folder of the release's engine (demo/versions.js); overlay: its data pack over the 1.0.0 one, or null.
+importScripts('mount.js');
 
-let dataPromise = null;
+// each engine script defines the global createHWEngine: the function is kept per folder
+const engines = {};
+function engineIn(folder) {
+  if (!engines[folder]) { importScripts(folder + 'hwengine.js'); engines[folder] = self.createHWEngine; }
+  return engines[folder];
+}
+const packs = {};
+const pack = (name) => (packs[name] ??= hwLoadData('', name));
+
 let chain = Promise.resolve();
 onmessage = (e) => { chain = chain.then(() => run(e.data)); };
 
-async function run({ id, demo }) {
+async function run({ id, demo, engine = 'engine/', overlay = null }) {
   const log = [];
   const keep = (s) => { log.push(s); if (log.length > 400) log.splice(0, 200); };
   try {
-    const { index, blob } = await (dataPromise ??= hwLoadData('', 'hwdata'));
+    const data = await pack('hwdata'), extra = overlay ? await pack(overlay) : null;
+    const createHWEngine = engineIn(engine);
     const events = [];
     let M;
     M = await createHWEngine({
-      locateFile: (p) => 'engine/' + p,
+      locateFile: (p) => engine + p,
       print: keep, printErr: keep,
       onHWEvent: (k, a, b, c, d) => events.push([M._hwengine_HW_GameTicks(), k, a, b, c, d]),
     });
-    hwMountData(M, index, blob);
+    hwMountData(M, data.index, data.blob);
+    if (extra) hwMountData(M, extra.index, extra.blob);
     M.FS.writeFile('/demo.hwd', new Uint8Array(demo));
     M._hw_headless();
     M.callMain(['/demo.hwd', '--prefix', '/Data', '--user-prefix', '/user', '--stats-only', '--nosound', '--nomusic']);

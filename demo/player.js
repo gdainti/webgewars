@@ -11,6 +11,7 @@ import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
 import { renderSeasons, renderPlayer, renderSeasonRecap, renderRivalry } from './seasons.js';
 import { listGames, deleteGame, dateFromName } from './store.js';
+import { ENGINES, DEFAULT_PROTOCOL, protocolFromName, isSupported, releaseName } from './versions.js';
 
 // The size of the engine's picture: 1280x720, or smaller in low quality (see `quality` below).
 let W = 1280, H = 720;
@@ -27,6 +28,7 @@ const el = {
 
 const S = {
   packs: {},           // loaded data packs by name: { index, blob }
+  protocol: DEFAULT_PROTOCOL, // the release of the open game, which picks the engine (versions.js)
   volume: +(localStorage.getItem('hw-volume') ?? 60),
   music: localStorage.getItem('hw-music') !== '0',
   teamTags: localStorage.getItem('hw-teamtags') === '1',   // off unless switched on
@@ -98,6 +100,28 @@ function teardown() {
 const engineLog = [];
 function logLine(s) { engineLog.push(s); if (engineLog.length > 300) engineLog.splice(0, 150); }
 
+// The release a game was recorded with: what the server knows, else the file name; null while the
+// server is still finding out (the name does not say).
+const protocolOf = (g) => (g.protocol !== undefined ? g.protocol : protocolFromName(g.name) ?? DEFAULT_PROTOCOL);
+
+// Each release's engine is a script that defines the global createHWEngine. The 1.0.0 one comes
+// with the page; an older one is loaded when a game needs it, one script at a time, and its
+// function kept here, with the page's global put back.
+const engineFactories = { [DEFAULT_PROTOCOL]: Promise.resolve(self.createHWEngine) };
+let engineScripts = Promise.resolve();
+function loadEngine(protocol) {
+  engineFactories[protocol] ??= engineScripts = engineScripts.then(() => new Promise((resolve, reject) => {
+    const own = self.createHWEngine;
+    const tag = document.createElement('script');
+    tag.src = 'demo/' + ENGINES[protocol].engine + 'hwengine.js';
+    tag.onload = () => { const f = self.createHWEngine; self.createHWEngine = own; tag.remove(); resolve(f); };
+    tag.onerror = () => { delete engineFactories[protocol]; reject(new Error(`could not load the ${releaseName(protocol)} engine`)); };
+    document.head.append(tag);
+  }));
+  return engineFactories[protocol];
+}
+const overlayPack = (protocol) => (ENGINES[protocol]?.overlay ? ENGINES[protocol].overlay + '/hwdata' : null);
+
 async function boot(target = 0) {
   const gen = ++S.gen;
   S.booting = true; S.over = false; S.seekTarget = null; S.acc = 0;
@@ -126,9 +150,12 @@ async function boot(target = 0) {
     canvas.requestPointerLock = () => Promise.resolve();
     el.stage.prepend(canvas);
     S.canvas = canvas;
-    const M = await createHWEngine({
+    const version = ENGINES[S.protocol];
+    const createEngine = await loadEngine(S.protocol);
+    if (gen !== S.gen) return;
+    const M = await createEngine({
       canvas,
-      locateFile: (p) => 'demo/engine/' + p,
+      locateFile: (p) => 'demo/' + version.engine + p,
       print: logLine, printErr: logLine,
       onHWEvent: (kind) => { if (kind === 1) S.turnStarted = true; },   // a turn starts: see keyframe()
       // keep the engine's own key bindings (pause, quit…) out of the page: the player has its own controls
@@ -136,7 +163,8 @@ async function boot(target = 0) {
     });
     if (gen !== S.gen) return;
     const args = ['/demo.hwd', '--prefix', '/Data', '--user-prefix', '/user', '--width', String(W), '--height', String(H)];
-    for (const name of ['hwdata', 'hwsounds', 'hwmusic']) if (S.packs[name]) hwMountData(M, S.packs[name].index, S.packs[name].blob);
+    // an older release's own files go over the 1.0.0 data
+    for (const name of ['hwdata', overlayPack(S.protocol), 'hwsounds', 'hwmusic']) if (name && S.packs[name]) hwMountData(M, S.packs[name].index, S.packs[name].blob);
     if (!S.packs.hwsounds) args.push('--nosound');
     if (!S.packs.hwmusic || !S.music) args.push('--nomusic');
     if (low) args.push('--raw-quality', String(LOW_QUALITY));
@@ -690,10 +718,11 @@ el.music.onchange = async () => {
 
 const loadingPack = {};
 async function ensurePacks() {
-  const need = ['hwdata', 'hwsounds'].concat(S.music ? ['hwmusic'] : []);
+  const extra = overlayPack(S.protocol);
+  const need = ['hwdata', ...(extra ? [extra] : []), 'hwsounds'].concat(S.music ? ['hwmusic'] : []);
   for (const name of need) {
     if (S.packs[name]) continue;
-    overlay(name === 'hwdata' ? 'Loading game data…' : name === 'hwsounds' ? 'Loading sounds…' : 'Loading music…');
+    overlay(name === 'hwdata' ? 'Loading game data…' : name === extra ? `Loading the ${releaseName(S.protocol)} game data…` : name === 'hwsounds' ? 'Loading sounds…' : 'Loading music…');
     // one download however many callers wait for it
     loadingPack[name] ??= hwLoadData('demo/', name).finally(() => { delete loadingPack[name]; });
     S.packs[name] = await loadingPack[name];
@@ -945,15 +974,31 @@ async function openGame(game, { byPage = false } = {}) {
       pump();
     }
     S.wanted = 0;
-    await ensurePacks();
-    if (S.game !== game) return;
-    setControls(true);
-    await boot(S.wanted || 0);
-    if (S.game === game && !byPage) saidPlaying(game);
+    await startGame(game, byPage);
   } catch (e) {
     overlay('');
     setStatus(String(e && e.message || e), true);
   }
+}
+
+// The engine starts once it is known which release recorded the game; a release this player has no
+// engine for is said instead.
+async function startGame(game, byPage) {
+  S.waitingVersion = null;
+  const protocol = protocolOf(game);
+  if (protocol == null || !isSupported(protocol)) {
+    ++S.gen; teardown(); setControls(false);
+    if (protocol != null) overlay(`This game was recorded with ${releaseName(protocol)}. The player cannot play that version yet.`);
+    else if (game.pending) { S.waitingVersion = game; overlay('Finding out which Hedgewars version recorded this game…'); watchServer(); }
+    else overlay('None of the Hedgewars versions this player has plays this game: it was most likely recorded with an older one.');
+    return;
+  }
+  S.protocol = protocol;
+  await ensurePacks();
+  if (S.game !== game) return;
+  setControls(true);
+  await boot(S.wanted || 0);
+  if (S.game === game && !byPage) saidPlaying(game);
 }
 
 // the theme with its emoji, and the map's name when the game was played on a named map
@@ -964,6 +1009,9 @@ function renderGameInfo(fileName) {
   const i = S.info;
   const parts = [`<span>${esc(fileName)}</span>`];
   parts.push(`<span class="chip">${esc(i.script || 'Normal game')}</span>`);
+  // the release that recorded the game is the one whose engine plays it
+  const p = S.game ? protocolOf(S.game) : DEFAULT_PROTOCOL;
+  parts.push(`<span class="chip version${p != null && !isSupported(p) ? ' unsupported' : ''}" title="The engine of the Hedgewars release that recorded this game plays it">${p == null ? 'Hedgewars version: finding out…' : esc(releaseName(p))}</span>`);
   parts.push(mapChips(i));
   for (const t of i.teams) parts.push(`<span class="chip" title="${esc(t.name)}">${dot(t.color)}${esc(t.label)}${t.label !== t.name ? ` <span class="dim">· ${esc(t.name)}</span>` : ''}</span>`);
   el.gameinfo.innerHTML = parts.join('');
@@ -1101,7 +1149,10 @@ function renderGames() {
   };
   el.games.innerHTML = games.map((g) => {
     const sm = g.summary;
-    const state = g.error ? '<span class="bad">analysis failed</span>'
+    const p = protocolOf(g);
+    const state = p != null && !isSupported(p) ? `<span class="bad">${esc(releaseName(p))}: not playable yet</span>`
+      : p == null && g.error && g.error.tried ? '<span class="bad">unknown Hedgewars version: not playable yet</span>'
+      : g.error ? '<span class="bad">analysis failed</span>'
       : sm ? `${fmt(sm.duration)} · ${sm.turns} turns${sm.finished === false ? ' · not finished' : ''}`
       : g.id === Q.current ? `analyzing… ${Q.progress ? fmt(Q.progress) : ''}` : g.pending ? 'being analysed on the server…' : 'waiting for analysis';
     const labels = playerLabels(g.teams);
@@ -1112,7 +1163,7 @@ function renderGames() {
     return heading(g) + `<div class="game${S.game === g ? ' current' : ''}" data-id="${esc(g.id)}">`
       + (g.thumb ? `<img class="thumb" src="${esc(g.thumb)}" alt="Map shape">` : '<div class="thumb"></div>')
       + `<div class="meta"><div class="date">${esc(dateFmt.format(new Date(g.date)))}</div>`
-      + `<div class="tags"><span class="chip">${esc(g.script || 'Normal game')}</span>${mapChips(g)}${g.table && g.table.season ? `<span class="chip season" title="From the games table">Season ${g.table.season} · game ${g.table.numberInSeason}</span>` : ''}</div>`
+      + `<div class="tags"><span class="chip">${esc(g.script || 'Normal game')}</span>${mapChips(g)}${p !== DEFAULT_PROTOCOL ? `<span class="chip version" title="Recorded with this Hedgewars release">${p == null ? 'version?' : esc(releaseName(p).replace('Hedgewars ', 'HW '))}</span>` : ''}${g.table && g.table.season ? `<span class="chip season" title="From the games table">Season ${g.table.season} · game ${g.table.numberInSeason}</span>` : ''}</div>`
       + `<div class="gteams">${teams}</div><div class="dim small" data-state>${state}</div></div>`
       + (isAdmin() ? '<button class="del" title="Delete this game for everyone">✕</button>' : '')
       + `</div>`;
@@ -1214,9 +1265,11 @@ function pump() {
   if (Q.current) return;
   // a game an older engine build could not replay is tried again with a newer one
   // (a game the server says it will work out itself, `pending`, is left to it: see watchServer)
-  const pending = (g) => !g.pending && !g.analyzed && (!g.error || ((g.error.version || 1) < ANALYSIS_VERSION && !g.redoFailed));
+  // (a game of a release with no engine here, or of one not known yet, is left alone)
+  const playable = (g) => isSupported(protocolOf(g));
+  const pending = (g) => playable(g) && !g.pending && !g.analyzed && (!g.error || ((g.error.version || 1) < ANALYSIS_VERSION && !g.redoFailed));
   // an analysis made by an older engine build is made again, in the background, and replaced
-  const outdated = (g) => !g.pending && g.analyzed && (g.analysisVersion || 1) < ANALYSIS_VERSION && !g.redoFailed;
+  const outdated = (g) => playable(g) && !g.pending && g.analyzed && (g.analysisVersion || 1) < ANALYSIS_VERSION && !g.redoFailed;
   watchServer();
   const byDate = [...S.games].sort((a, b) => b.date - a.date);
   const game = (S.game && pending(S.game)) ? S.game : byDate.find(pending) || ((S.game && outdated(S.game)) ? S.game : byDate.find(outdated));
@@ -1234,7 +1287,8 @@ function pump() {
   renderGames();
   loadBytes(game).then((bytes) => {
     const copy = bytes.slice().buffer;
-    worker.postMessage({ id: game.id, demo: copy }, [copy]);
+    const v = ENGINES[protocolOf(game)];
+    worker.postMessage({ id: game.id, demo: copy, engine: v.engine, overlay: v.overlay && v.overlay + '/hwdata' }, [copy]);
   }, (e) => finishJob({ error: String(e.message || e) }));
 }
 
@@ -1265,6 +1319,9 @@ function watchServer() {
       const metas = await api('demos');
       const ids = new Set(metas.map((m) => m.id));
       for (const meta of metas) mergeGame(meta);
+      // the open game waited for the server to find out its release
+      const waiting = S.waitingVersion;
+      if (waiting && S.game === waiting && protocolOf(waiting) != null) { renderGameInfo(waiting.name); startGame(waiting, true); }
       // a game the server dropped once it knew it (under 5 minutes, nobody won)
       S.games = S.games.filter((g) => ids.has(g.id) || g === S.game || !g.pending);
       for (const g of S.games) if (!ids.has(g.id)) g.pending = false;

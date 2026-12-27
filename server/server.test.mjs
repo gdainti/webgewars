@@ -276,3 +276,35 @@ test('a game the engine cannot replay is remembered as failed; an engine that ca
     assert.equal((await fetch(`${none.base}/api/demos/${m.id}/analysis`, { method: 'PUT', body: JSON.stringify(goodAnalysis) })).status, 200);
   } finally { await none.close(); }
 });
+
+test('the release a demo was recorded with picks the engine; one without an engine here is kept and waits', async () => {
+  const asked = [];
+  const s = await start({ analyze: async (file, bytes, protocol) => { asked.push(protocol); return { ...goodAnalysis, protocol: protocol ?? 55 }; } });
+  try {
+    const up = (name, seed) => fetch(`${s.base}/api/demos?name=${encodeURIComponent(name)}`, { method: 'POST', body: demoBytes(seed) }).then((r) => r.json());
+    const old = await up('2019-01-03_22-39_13337-bb074fa5c532.55.hwd', 'p55');
+    assert.equal(old.demo.protocol, 55);
+    const none = await up('2017-01-09_20-57_11267-9621fdcad965.51.hwd', 'p51');
+    assert.equal(none.demo.protocol, 51);
+    assert.equal(none.demo.pending, false);   // no engine for 0.9.22: not worked out, not failed
+    const named = await up('Snow Epic Battle.hwd', 'pnone');
+    assert.equal(named.demo.protocol, null);  // the name does not say: the analysis finds out
+    const list = await until(async () => { const l = await (await fetch(`${s.base}/api/demos`)).json(); return l.filter((m) => m.analyzed).length === 2 && l; });
+    assert.deepEqual(asked.sort(), [55, null].sort());
+    assert.equal(list.find((m) => m.id === named.demo.id).protocol, 55);
+    const waiting = list.find((m) => m.id === none.demo.id);
+    assert.equal(waiting.analyzed, false); assert.equal(waiting.error, null);
+  } finally { await s.close(); }
+});
+
+test('the same game recorded by another player is not stored twice', async () => {
+  const s = await start();
+  try {
+    const first = await (await fetch(`${s.base}/api/demos?name=a.59.hwd`, { method: 'POST', body: demoBytes('same') })).json();
+    // another recording of that game: other bytes, the same seed
+    const other = Buffer.concat([demoBytes('same'), Buffer.from([2, 0x73, 0x41])]);
+    const r = await (await fetch(`${s.base}/api/demos?name=b.59.hwd`, { method: 'POST', body: other })).json();
+    assert.equal(r.created, false); assert.equal(r.duplicate, true); assert.equal(r.demo.id, first.demo.id);
+    assert.equal((await (await fetch(`${s.base}/api/demos`)).json()).length, 1);
+  } finally { await s.close(); }
+});

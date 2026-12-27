@@ -58,3 +58,34 @@ patch('uIO.pas', [
      "    if (lastcmd <> nil)\n            and (lastcmd^.cmd = '+') // don't overwrite timestamped msg with non-timestamped one\n"
      "            and (str[1] <> 'F')\n            and (str[1] <> 'G')\n            and (str[1] <> 's')\n            and (str[1] <> 'h')\n            and (str[1] <> 'b')\n    then\n"),
 ])
+
+# The map's bounds as LongInt, as 1.0.0 has them (commit 24678d6a4). FPC works out LongWord mixed
+# with LongInt in 64 bits, signed; the C that pas2c writes does it unsigned. The replays agree
+# either way (checked on every demo of this version); this keeps the C close to what FPC does.
+patch('uVariables.pas', [
+    ('    playHeight, playWidth, leftX, rightX, topY, MaxHedgehogs: Longword;',
+     '    playHeight, playWidth, leftX, rightX, topY: LongInt; MaxHedgehogs: Longword;'),
+])
+
+# texture priority is legacy GL: WebGL refuses it on every texture (rendering only; 1.0.0 dropped it)
+patch('uLandTexture.pas', [
+    ('glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_PRIORITY, tpHigh);', '{$IFNDEF WEBGL}glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_PRIORITY, tpHigh);{$ENDIF}'),
+])
+patch('uStore.pas', [
+    ('glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_PRIORITY, priority);', '{$IFNDEF WEBGL}glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_PRIORITY, priority);{$ENDIF}'),
+])
+
+# The shader attribute slots, set as 0.9.24 sets them. 0.9.23 leaves all three at 0, which desktop GL
+# lets pass; WebGL refuses to link the water shader ("Attribute 'color' aliases attribute 'vertex'").
+patch('uVariables.pas', [
+    ('    ZoomValue       := cDefaultZoomLevel;\n',
+     '    ZoomValue       := cDefaultZoomLevel;\n    aVertex:= 0;\n    aTexCoord:= 1;\n    aColor:= 2;\n'),
+])
+
+# The mouse moves the camera by how far it is from the middle of the screen, and is then put back in
+# the middle. A browser cannot move the pointer, so the camera ran off by the same distance every
+# frame, to the edge of what it may show, and no map was drawn. The page moves the camera (HW_Pan).
+patch('uCursor.pas', [
+    ('var x, y: LongInt;\nbegin\n    SDL_GetMouseState(@x, @y);\n',
+     'var x, y: LongInt;\nbegin\n{$IFDEF WEBGL}\n    exit;\n{$ENDIF}\n    SDL_GetMouseState(@x, @y);\n'),
+])

@@ -1,21 +1,27 @@
 // Shared by the page and the analysis worker (classic script: defines globals).
 // Mounts the packed game data into an engine instance without copying it:
-// every file's contents is a view into the one shared blob.
+// every file's contents is a view into the one shared blob. A pack mounted later replaces the files
+// it shares with an earlier one: an older release's changed files over the 1.0.0 data. An entry with
+// offset -1 takes a file away (the older release did not have it).
 self.hwMountData = function (M, index, blob) {
   const FS = M.FS;
   const made = new Set();
   for (const [path, off, len] of index) {
     const full = '/Data/' + path;
+    if (off < 0) { try { FS.unlink(full); } catch (e) { /* not there */ } continue; }
     const dir = full.slice(0, full.lastIndexOf('/'));
     if (!made.has(dir)) { FS.mkdirTree(dir); made.add(dir); }
-    const node = FS.create(full, 0o444);
+    let node;
+    try { node = FS.create(full, 0o444); }
+    catch (e) { FS.unlink(full); node = FS.create(full, 0o444); }
     node.contents = blob.subarray(off, off + len);
     node.usedBytes = len;
   }
   FS.mkdirTree('/user');
 };
 
-// name: hwdata (everything but audio), hwsounds, hwmusic — see wasm/pack-data.py
+// name: hwdata (everything but audio), hwsounds, hwmusic — see wasm/pack-data.py;
+// v55/hwdata and the like: an older release's changed files (wasm/legacy/pack-overlay.py)
 self.hwLoadData = function (base, name) {
   name = name || 'hwdata';
   return Promise.all([

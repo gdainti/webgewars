@@ -8,6 +8,7 @@ import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseDemo } from '../demo/hwd.js';
 import { buildTurns, computeStats, dropRefused, ANALYSIS_VERSION } from '../demo/analysis.js';
+import { DEFAULT_PROTOCOL, DETECT_ORDER, releaseName } from '../demo/versions.js';
 
 export { ANALYSIS_VERSION };
 const CHILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'analyze-child.mjs');
@@ -16,12 +17,15 @@ const CHILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'analyze-c
 const SILENCE_MS = 120_000;
 
 /**
- * analyze(demoPath, bytes) resolves to { analysis, summary, thumb }.
+ * analyze(demoPath, bytes, protocol) resolves to { analysis, summary, thumb, protocol }.
+ * protocol picks the engine (demo/versions.js); null when the file name does not say it: then the
+ * engines are tried in turn, and the first one that plays the game through without a desync is
+ * the one (a wrong engine stops at the start, or its checksums differ at the first turn's end).
  * It rejects with an error whose .unavailable is true when the engine could not be run at all here
  * (the process was killed, as when the machine is short of memory): that says nothing about the game.
  */
 export function createAnalyzer({ child = CHILD, silence = SILENCE_MS } = {}) {
-  return function analyze(demoPath, bytes) {
+  function run(demoPath, protocol) {
     return new Promise((resolve, reject) => {
       let proc, settled = false, timer = null, hung = false;
       const finish = (fn, v) => { if (settled) return; settled = true; clearTimeout(timer); try { proc.kill('SIGKILL'); } catch { /* gone */ } fn(v); };
@@ -33,25 +37,48 @@ export function createAnalyzer({ child = CHILD, silence = SILENCE_MS } = {}) {
       proc.on('message', (m) => {
         if (m.progress != null) return watch();
         if (m.error) return finish(reject, Object.assign(new Error(m.error), { log: m.log || [] }));
-        try {
-          const info = parseDemo(bytes), { health, totalTicks } = m.analysis, events = dropRefused(m.analysis.events);
-          const turns = buildTurns(events, info);
-          const st = computeStats(events, turns, info, new Map(health), totalTicks);
-          finish(resolve, {
-            analysis: { events, health, totalTicks },
-            // a demo that stops with several teams standing (players left, recording cut) has no winner
-            summary: { winners: st.winners.length === 1 ? [st.winners[0].index] : [], finished: st.winners.length <= 1, turns: st.turns, duration: totalTicks },
-            thumb: makeThumb(Buffer.from(m.preview, 'base64')),
-          });
-        } catch (e) { finish(reject, Object.assign(new Error(`could not read the engine's report: ${e.message}`), { log: [] })); }
+        finish(resolve, m);
       });
       proc.on('error', (e) => finish(reject, Object.assign(new Error(`cannot run the engine: ${e.message}`), { unavailable: true })));
       proc.on('exit', (code, signal) => {
         if (hung) return;
         finish(reject, Object.assign(new Error(`the engine process ended (${signal || 'code ' + code})`), { unavailable: true }));
       });
-      proc.send({ demo: demoPath });
+      proc.send({ demo: demoPath, protocol });
     });
+  }
+
+  function result(m, bytes, protocol) {
+    try {
+      const info = parseDemo(bytes), { health, totalTicks } = m.analysis, events = dropRefused(m.analysis.events);
+      const turns = buildTurns(events, info);
+      const st = computeStats(events, turns, info, new Map(health), totalTicks);
+      return {
+        analysis: { events, health, totalTicks },
+        // a demo that stops with several teams standing (players left, recording cut) has no winner
+        summary: { winners: st.winners.length === 1 ? [st.winners[0].index] : [], finished: st.winners.length <= 1, turns: st.turns, duration: totalTicks },
+        thumb: makeThumb(Buffer.from(m.preview, 'base64')),
+        protocol,
+      };
+    } catch (e) { throw Object.assign(new Error(`could not read the engine's report: ${e.message}`), { log: [] }); }
+  }
+
+  return async function analyze(demoPath, bytes, protocol = DEFAULT_PROTOCOL) {
+    if (protocol != null) return result(await run(demoPath, protocol), bytes, protocol);
+    let first = null;
+    for (const p of DETECT_ORDER) {
+      try {
+        const m = await run(demoPath, p);
+        // played through, and no turn's checksum differed: this engine recorded it
+        if (!m.desync && m.analysis.events.some((e) => e[1] === 1)) return result(m, bytes, p);
+        first ??= Object.assign(new Error('Desync detected'), { log: [] });
+      } catch (e) {
+        if (e.unavailable) throw e;
+        first ??= e;
+      }
+    }
+    // most likely recorded by a release there is no engine for yet: .tried says which were tried
+    throw Object.assign(new Error(`none of the engines here plays this demo (tried ${DETECT_ORDER.map(releaseName).join(', ')}): ${first.message}`), { log: first.log || [], tried: [...DETECT_ORDER] });
   };
 }
 

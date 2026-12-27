@@ -44,8 +44,21 @@ while it is played; Esc pauses and frees it, Esc again goes on; quitting is a bu
 ## Demo player (`demo.html`)
 
 A demo stores the game's setup and every player's inputs, not a picture. Replaying it means
-simulating the game again bit-exactly, so the player runs the original engine, built from the
-Hedgewars 1.0.0 release sources (protocol 59, demos named `*.59.hwd`).
+simulating the game again bit-exactly, so the player runs the original engine of the release that
+recorded it. The number before `.hwd` in a demo's name says which (the protocol):
+
+| Protocol | Release | Engine | Data |
+|---|---|---|---|
+| 59 | 1.0.0 | `demo/engine/` | `demo/data/` |
+| 55 | 0.9.24 | `demo/engine/v55/` | `demo/data/` + `demo/data/v55/` |
+| 53 | 0.9.23 | `demo/engine/v53/` | `demo/data/` + `demo/data/v53/` |
+| 51 | 0.9.22 | `demo/engine/v51/` | `demo/data/` + `demo/data/v51/` |
+
+The game's header and the list show the release (`Hedgewars 0.9.24`). A game from an older release
+(0.9.21 and before) is stored and listed as “not playable yet”; a demo whose name carries no
+protocol is tried on each engine (1.0.0 first) until one plays it without a desync. Each older
+release only adds the data files that differ from 1.0.0's (and takes away the ones it did not have:
+a theme object that came later moves where the others are placed). `demo/versions.js` holds the table.
 
 ### Library
 
@@ -58,7 +71,12 @@ Hedgewars 1.0.0 release sources (protocol 59, demos named `*.59.hwd`).
   leaving) and a small file the engine cannot replay. The server drops such a demo with its media
   once it is analysed and remembers it in `data/rejected.json`, so the same file is refused later.
   A longer game without a winner is kept.
+- Another player's recording of the same game (the same seed) is not stored again: the upload
+  answers with the stored game.
 - Limits: 4 MB per demo, 5000 demos, 400 uploads per IP per 10 minutes.
+- A whole folder can be uploaded from a shell, with no message to the events chat:
+  `node tools/upload-demos.mjs <server url> <folder>...` (it dates each game from its file name and
+  waits when the server asks it to slow down).
 
 ### Playing
 
@@ -213,7 +231,12 @@ Checks in `wasm/test/` (Node, no browser): `headless.cjs`, `batch.sh` and `turns
 `snapshot.mjs` checks that a game resumed from keyframes ends exactly like one run straight through;
 `missions.mjs` starts every challenge, scenario and campaign mission; `bots.mjs` plays bots against bots.
 
-Known limits: a demo replays only on the engine version that recorded it.
+The engines of older releases (0.9.24, 0.9.23, 0.9.22) are built by `wasm/legacy/build.sh <protocol>`,
+which applies the same player patches plus what each release needs to convert and to run in WebGL;
+`wasm/legacy/README.md` has the details.
+
+Known limits: a demo replays only on the engine version that recorded it; 0.9.21 and older have no
+engine here yet.
 
 ## Server and deployment
 

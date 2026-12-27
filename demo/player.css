@@ -63,6 +63,7 @@ td.uses { min-width: 260px; }
 .season .acts { white-space: nowrap; } .season .acts button { font-size: 12px; padding: 2px 7px; margin-left: 4px; }
 .commentrow td { white-space: normal; background: rgba(0,0,0,.2); }
 .chip.season { border-color: var(--accent); }
+.chip.version { border-style: dashed; } .chip.version.unsupported { color: #ff8a8a; border-color: #ff8a8a; }
 .card .quote { white-space: normal; border-left: 3px solid rgba(255,255,255,.25); padding-left: 10px; }
 .mediagame { border-bottom: 1px solid rgba(255,255,255,.08); }
 .mediagame.current { border-left: 3px solid var(--accent); }

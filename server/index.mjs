@@ -35,6 +35,7 @@ import { createEvents } from './events.mjs';
 import { createTableSource, matchDemos, seasonsView } from './sheet.mjs';
 import { digest, performance } from './digest.mjs';
 import { createAnalyzer, ANALYSIS_VERSION } from './analyzer.mjs';
+import { protocolFromName, isSupported, DEFAULT_PROTOCOL, DETECT_ORDER } from '../demo/versions.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -44,9 +45,10 @@ const MAX_DEMOS = 5000;
 // Not kept: a game of under 5 minutes that nobody won (a false start, a game started again, players
 // leaving), and a small file the engine cannot replay at all.
 const SHORT_TICKS = 5 * 60_000, SMALL_BYTES = 10_000;
+// A game whose release could not be found out (error.tried) is kept: an engine added later may play it.
 const notWorthKeeping = (m) => (m.analyzed && m.summary
   ? m.summary.duration < SHORT_TICKS && m.summary.winners.length !== 1
-  : !!m.error && m.size < SMALL_BYTES);
+  : !!m.error && !m.error.tried && m.size < SMALL_BYTES);
 const MAX_SHOT_BYTES = 4 * 1024 * 1024;
 const MAX_SHOTS_PER_DEMO = 200;
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
@@ -81,6 +83,20 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   }
   const file = (id, kind) => path.join(demoDir, `${id}.${kind}`);
   const saveMeta = (meta) => writeAtomic(file(meta.id, 'meta.json'), JSON.stringify(meta));
+  // The release that recorded a game (protocol, see demo/versions.js) and its seed. Games stored
+  // before these were kept were all 1.0.0 games; the seed is read from the file once.
+  for (const meta of demos.values()) {
+    let changed = false;
+    if (meta.protocol === undefined) { meta.protocol = protocolFromName(meta.name) ?? DEFAULT_PROTOCOL; changed = true; }
+    if (meta.seed === undefined) {
+      try { meta.seed = parseDemo(new Uint8Array(await fsp.readFile(file(meta.id, 'hwd')))).seed || null; } catch { meta.seed = null; }
+      changed = true;
+    }
+    if (changed) await saveMeta(meta);
+  }
+  // The same game recorded by another player is another file (another id), but has the same seed:
+  // it is not stored twice.
+  const bySeed = (seed) => (seed ? [...demos.values()].find((m) => m.seed === seed) : undefined);
   // what a client gets: the stored facts plus the game's row of the games table, when there is one
   const publicMeta = async (m) => ({ ...m, pending: wanted(m), table: matchDemos(await table.get(), demos.values()).get(m.id) ?? null });
 
@@ -91,6 +107,10 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   const work = { running: null, unavailable: !analyze };
   function wanted(m) {
     if (work.unavailable) return false;
+    // recorded by a release this server has no engine for: kept, and worked out once there is one
+    if (m.protocol != null && !isSupported(m.protocol)) return false;
+    // no engine played it when it was tried: tried again once there is another engine
+    if (m.error && m.error.tried) return DETECT_ORDER.some((p) => !m.error.tried.includes(p));
     if (m.analyzed) return (m.analysisVersion || 1) < ANALYSIS_VERSION && m.redoFailed !== ANALYSIS_VERSION;
     return !m.error || (m.error.version || 1) < ANALYSIS_VERSION;
   }
@@ -102,8 +122,9 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     const started = Date.now();
     try {
       const bytes = new Uint8Array(await fsp.readFile(file(meta.id, 'hwd')));
-      const result = await analyze(file(meta.id, 'hwd'), bytes);
+      const result = await analyze(file(meta.id, 'hwd'), bytes, meta.protocol);
       if (demos.get(meta.id) === meta) {
+        if (result.protocol != null) meta.protocol = result.protocol;   // found out by trying the engines
         await storeAnalysis(meta, result, ANALYSIS_VERSION);
         log(`[analysis] ${meta.name}: done in ${Math.round((Date.now() - started) / 1000)} s`);
       }
@@ -115,7 +136,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         log(`[analysis] ${meta.name}: ${e.message}`);
         // making an older analysis again failed: the older one stays
         if (meta.analyzed) { meta.redoFailed = ANALYSIS_VERSION; await saveMeta(meta); }
-        else await storeAnalysis(meta, { error: { message: String(e.message).slice(0, 300), log: (e.log || []).slice(-40).map((l) => String(l).slice(0, 300)) } }, ANALYSIS_VERSION);
+        else await storeAnalysis(meta, { error: { message: String(e.message).slice(0, 300), log: (e.log || []).slice(-40).map((l) => String(l).slice(0, 300)), ...(e.tried ? { tried: e.tried } : {}) } }, ANALYSIS_VERSION);
       }
     } finally {
       work.running = null;
@@ -211,6 +232,8 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       let info;
       try { info = parseDemo(bytes); } catch { info = null; }
       if (!info || !info.teams.length || !info.seed) return json(res, 422, { error: 'not a Hedgewars demo file' });
+      const same = bySeed(info.seed);
+      if (same) return json(res, 200, { created: false, duplicate: true, demo: await publicMeta(same) });
 
       const name = cleanName(url.searchParams.get('name')) || `${id.slice(0, 12)}.hwd`;
       const date = Number(url.searchParams.get('date'));
@@ -219,6 +242,9 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
         date: Number.isFinite(date) && date > 0 && date < 4102444800000 ? date : Date.now(),
         script: info.script, theme: info.theme, map: info.map,
         teams: info.teams.map((t) => ({ name: t.name, color: t.color, owner: t.owner })),
+        seed: info.seed,
+        // null: the name does not say; the analysis finds out by trying the engines
+        protocol: protocolFromName(name),
         analyzed: false, summary: null, thumb: null, error: null,
       };
       await writeAtomic(file(id, 'hwd'), bytes);
