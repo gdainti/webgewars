@@ -177,3 +177,13 @@ patch('uRender.pas', [
     ('    if (p = LastVertexPointer) and (n = LastVertexPointerN) then\n        exit;\n', ''),
     ('    if (p = LastColorPointer) and (n = LastColorPointerN) then\n        exit;\n', ''),
 ])
+
+# Text colours left their alpha unset, as 1.0.0 no longer does. SDL 2's text renderer uses it, so a
+# label made during the game (a hog's health, a team's name) took whatever that memory held, often
+# nearly transparent: dark text in its box. Drawing only.
+patch('uRenderUtils.pas', [
+    ('    clr.b:= Color and $FF;\n', '    clr.b:= Color and $FF;\n    clr.a:= $FF;\n'),
+])
+patch('uStore.pas', [
+    ('clr.b:= Color and $FF;\n', 'clr.b:= Color and $FF;\nclr.a:= $FF;\n'),
+])
