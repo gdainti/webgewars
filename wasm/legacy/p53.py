@@ -89,3 +89,31 @@ patch('uCursor.pas', [
     ('var x, y: LongInt;\nbegin\n    SDL_GetMouseState(@x, @y);\n',
      'var x, y: LongInt;\nbegin\n{$IFDEF WEBGL}\n    exit;\n{$ENDIF}\n    SDL_GetMouseState(@x, @y);\n'),
 ])
+
+# Surface2Tex leaves the new texture's Scale unset (0.9.24 sets it): on a desktop that memory happened
+# to hold 1, in the browser it holds what was there before, so health bars, hogs and the cursor were
+# drawn at a wrong size. Drawing only: the simulation never reads it.
+patch('uTextures.pas', [
+    ('new(Surface2Tex);\n', 'new(Surface2Tex);\nSurface2Tex^.Scale:= 1;\n'),
+])
+
+# With shaders (GL2, all WebGL has) a sprite's move, turn or scale changes the matrix in memory only,
+# and 0.9.23 sends it to the GPU at a few places: most sprites were drawn with the one before's
+# (hogs scrambled, a huge cursor, empty health bars). 0.9.24 sends it in each draw routine; here it
+# is sent before every draw. Drawing only.
+import re
+for unit in ('uRender.pas', 'uWorld.pas', 'uGearsRender.pas'):
+    path = os.path.join(P, unit)
+    src = open(path, encoding='latin-1').read()
+    src, n = re.subn(r'glDrawArrays\(((?:[^()]|\([^()]*\))*)\)', r'begin UpdateModelviewProjection; glDrawArrays(\1) end', src)
+    if n == 0: sys.exit(f'{unit}: no draw calls found')
+    open(path, 'w', encoding='latin-1').write(src)
+
+# With shaders, 0.9.23 skips setting a vertex or texture-coordinate pointer that is the same as the
+# last one; drawing the land or the water in between binds GPU buffers, so a sprite drawn after took
+# its corners from those (hogs flickering between other pictures). 0.9.24 sets them every time.
+patch('uRender.pas', [
+    ('    if (p = LastTexCoordPointer) and (n = LastTexCoordPointerN) then\n        exit;\n', ''),
+    ('    if (p = LastVertexPointer) and (n = LastVertexPointerN) then\n        exit;\n', ''),
+    ('    if (p = LastColorPointer) and (n = LastColorPointerN) then\n        exit;\n', ''),
+])
