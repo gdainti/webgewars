@@ -175,8 +175,17 @@ when it is missing, unreadable or looks different, the player works without it.
   behind a 💬 button.
 - **Season length**: the table keeps a row for every game of a season, empty until it is played, so
   an unfinished season shows how many games are left and what the leaders need.
-- **🏆 Seasons**: all-time standings, facts worth knowing, favourite maps, wins by year, weekday
-  and map, and every season with its games and running score.
+- **📊 Stats**, in two halves:
+  - **🏆 Seasons**: all-time standings, facts worth knowing, favourite maps, wins by year, weekday
+    and map, and every season with its games and running score. A game's survivors (the winner's
+    hogs alive at the end) and length come from its demo; the table's notes stand in for games
+    without one, and show on hover where they differ.
+  - **🎮 By game mode** (`#mode=<name>`, `GET /api/modes`): every analyzed demo, in the table or
+    not, one mode at a time, so Highlander numbers do not mix with The Specialists. Players with a
+    tenth of the mode's games (at least 3) are listed.
+- **All games added up**: totals of damage, kills, drowned, damage taken, hogs lost, turns and time
+  played; shares of a game's damage and kills, hogs left per win, wins with one hog left, average
+  place.
 - **Season recap** (`#season=<n>`): the final table, how the lead moved, game by game with each
   player's damage and kills, records.
 - **Player page** (`#player=<name>`): seasons, maps, years and weekdays from the table; from the
