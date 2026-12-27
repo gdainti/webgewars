@@ -101,6 +101,57 @@ export function parseTable(csv) {
   return games.length ? { players, seasons, games } : null;
 }
 
+// Games the table keeps only as a season's totals, known from their demos. Season 1 (Jan to Mar
+// 2017) has no game rows: its games are the last 16 games of The Specialists that gdainti, NotToday
+// and Arond played together before season 2, and their winners add up to the table's totals
+// (5, 4, 4; the other three had no winner).
+export const KNOWN_GAMES = {
+  1: [
+    { day: '2017-01-28', theme: 'cheese', winner: 'gdainti', demo: 'e533906edd4eb668' },   // 2017-01-28_17-05
+    { day: '2017-02-05', theme: 'desert', winner: 'Arond', demo: '2ce2d14dd4ffd68e' },   // 2017-02-05_21-08
+    { day: '2017-02-05', theme: 'cheese', winner: 'Arond', demo: '522de4e329cc5257' },   // 2017-02-05_22-06
+    { day: '2017-02-12', theme: 'compost', winner: 'gdainti', demo: 'c9b20e1cb669dedb' },   // 2017-02-12_14-49
+    { day: '2017-02-12', theme: 'city', winner: null, demo: '10ccd760a7637c35' },   // 2017-02-12_15-25, not finished
+    { day: '2017-02-18', theme: 'desert', winner: null, demo: 'b9630277ed040cd7' },   // 2017-02-18_15-59, the demo does not play
+    { day: '2017-02-18', theme: 'city', winner: 'NotToday', demo: 'c9dbbbdc175ed710' },   // 2017-02-18_17-13
+    { day: '2017-02-19', theme: 'stage', winner: 'gdainti', demo: '502f8570c31188bb' },   // 2017-02-19_17-53
+    { day: '2017-02-19', theme: 'snow', winner: 'NotToday', demo: 'c66e93122eb9e9a7' },   // 2017-02-19_18-54
+    { day: '2017-02-23', theme: 'hell', winner: 'gdainti', demo: '9bb89c8bb8b6a359' },   // 2017-02-23_21-47
+    { day: '2017-02-24', theme: 'bamboo', winner: 'NotToday', demo: '014f5981e3b479ad' },   // 2017-02-24_21-59
+    { day: '2017-02-25', theme: 'castle', winner: null, demo: '09ea44f7d40d55c4' },   // 2017-02-25_23-21, a draw
+    { day: '2017-02-26', theme: 'sheep', winner: 'Arond', demo: 'f72856753122524c' },   // 2017-02-26_20-08
+    { day: '2017-03-04', theme: 'hoggywood', winner: 'gdainti', demo: '9fd15f358e1347d7' },   // 2017-03-04_13-20
+    { day: '2017-03-04', theme: 'underwater', winner: 'Arond', demo: 'f33b05d4348cc630' },   // 2017-03-04_14-55
+    { day: '2017-03-12', theme: 'island', winner: 'NotToday', demo: '493687a17ee1e55c' },   // 2017-03-12_14-56
+  ],
+};
+/** the table with the games of KNOWN_GAMES in the seasons that have no game rows of their own */
+export function withKnownGames(table, known = KNOWN_GAMES) {
+  if (!table) return table;
+  for (const s of table.seasons) {
+    const list = known[s.number];
+    if (!list || s.games.length) continue;
+    const added = list.map((k, i) => ({
+      day: k.day, theme: k.theme, winner: table.players.find((p) => normName(p) === normName(k.winner)) || null,
+      comment: '', info: '', survivors: '', duration: '',
+      screens: `https://webgewars.gdainti.com/g-${k.demo}`,   // ties the game to its demo (see linkedGames)
+      season: s.number, numberInSeason: i + 1, standings: null, known: true,
+    }));
+    added.forEach((g, i) => {
+      const won = table.players.map((p) => added.slice(0, i + 1).filter((x) => x.winner === p).length);
+      g.standings = table.players.map((p, k) => ({ player: p, wins: won[k], place: 1 + won.filter((w) => w > won[k]).length }))
+        .filter((x) => list.some((k) => normName(k.winner) === normName(x.player)))
+        .sort((a, b) => a.place - b.place || a.player.localeCompare(b.player));
+    });
+    s.games = added;
+    s.planned = Math.max(s.planned, added.length);
+    // in the table's order: before the games of the seasons that come later
+    const at = table.games.findIndex((g) => g.season != null && g.season > s.number);
+    table.games.splice(at < 0 ? table.games.length : at, 0, ...added);
+  }
+  return table;
+}
+
 // a link to a game in the player: …/g-<16 hex> (its own page) or …demo.html#g=<12+ hex>
 const GAME_LINK = /https?:\/\/[^\s"<>]*?(?:\/g-([0-9a-f]{16})(?![0-9a-z.])|[#&]g=([0-9a-f]{12,64}))[^\s"<>]*/g;
 const LINK = /https?:\/\/[^\s"<>]+/g;
@@ -350,7 +401,7 @@ export function createTableSource({ link, log = console.log, fetchImpl = fetch }
       if (!res.ok) throw new Error(`answered ${res.status}`);
       const parsed = parseTable(await res.text());
       if (!parsed) throw new Error('is not laid out as the games table');
-      table = parsed;
+      table = withKnownGames(parsed);
     } catch (e) {
       if (Date.now() - warnedAt > REFRESH_MS) { warnedAt = Date.now(); log(`[table] the spreadsheet ${e.message || e}; going on without it`); }
     } finally { fetchedAt = Date.now(); running = null; }

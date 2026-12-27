@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { performance, demoFacts } from './digest.mjs';
-import { parseCsv, parseTable, matchDemo, matchDemos, seasonsView, demoDays, exportUrl, createTableSource } from './sheet.mjs';
+import { parseCsv, parseTable, matchDemo, matchDemos, seasonsView, demoDays, exportUrl, createTableSource, withKnownGames, KNOWN_GAMES, linkedGames } from './sheet.mjs';
 
 const CSV = [
   'date,map,gdainti,NotToday,Arond,FreeWind,comment,info,specialists,duration,screens,xx',
@@ -232,4 +232,29 @@ test('a link to the game in the "demo" column matches it outright, and keeps the
   assert.equal(matchDemo(t, demo('2026-11-10_23-00_1-y.hwd', 'stage', 0, { id: other })).matchedBy, 'link in the table');
   // the old name of the column is still read
   assert.equal(parseTable(csv.replace(',demo,', ',screens,')).games[0].screens.includes('/g-'), true);
+});
+
+test('a season kept only as totals gets its games from the known list; one with rows keeps them', () => {
+  const csv = CSV + '\nSeason 3,,1,0,0,0,,,,,,';
+  const known = {
+    2: [{ day: '2026-11-06', theme: 'golf', winner: 'NotToday', demo: '0123456789abcdef' }],
+    3: [{ day: '2027-01-01', theme: 'snow', winner: 'gdainti', demo: 'fedcba9876543210' }, { day: '2027-01-02', theme: 'hell', winner: null, demo: 'aaaaaaaaaaaaaaaa' }],
+  };
+  const t = withKnownGames(parseTable(csv), known);
+  assert.equal(t.seasons[1].games.length, 3);   // season 2 has rows of its own: the list is not used
+  const s3 = t.seasons[2];
+  assert.deepEqual(s3.games.map((g) => [g.numberInSeason, g.day, g.winner]), [[1, '2027-01-01', 'gdainti'], [2, '2027-01-02', null]]);
+  assert.deepEqual(linkedGames(s3.games[0].screens), ['fedcba9876543210']);   // tied to its demo
+  assert.equal(s3.planned, 2);
+  assert.equal(t.games.at(-1), s3.games[1]);
+  const view = seasonsView(t, new Map());
+  assert.deepEqual(view.seasons[2].standings.map((x) => [x.player, x.wins]).slice(0, 1), [['gdainti', 1]]);
+  assert.equal(view.seasons[2].untracked, 0);
+});
+
+test('season 1, from its demos, adds up to the totals the table keeps (gdainti 5, Arond 4, NotToday 4)', () => {
+  const g = KNOWN_GAMES[1];
+  assert.equal(g.length, 16);
+  const wins = (p) => g.filter((x) => x.winner === p).length;
+  assert.deepEqual([wins('gdainti'), wins('Arond'), wins('NotToday'), wins(null)], [5, 4, 4, 3]);
 });

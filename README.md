@@ -203,6 +203,12 @@ when it is missing, unreadable or looks different, the player works without it.
   `<site>/g-<first 16 digits of its id>`. Its page previews the game in a chat and opens it in the
   player. Put into the table's `demo` column (formerly `screens`), it ties that row to the game,
   whatever the date and map say; sfbot shows the column in its stats.
+- **Seasons kept only as totals**: season 1 has no game rows in the table, only its score. Its 16
+  games are known from their demos (`KNOWN_GAMES` in `server/sheet.mjs`): the last 16 games of The
+  Specialists that gdainti, NotToday and Arond played together before season 2. Their winners add
+  up to the table's totals (5, 4, 4) and the other three had none (a draw, a game not finished, a
+  demo that does not play). The server adds them to the season as if the table had their rows; the
+  sheet itself is not changed. A season with rows of its own is left as the table has it.
 - **Matching**: each stored demo is matched to its row by game type (The Specialists), theme,
   evening (a game ending after midnight belongs to the evening before; a date one day off is
   accepted) and winner. When a game was restarted, the row goes to the demo that was played out.
