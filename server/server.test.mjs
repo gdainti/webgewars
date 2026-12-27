@@ -365,21 +365,26 @@ test("a recording's own page carries the preview tags a chat needs, and its pict
     const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(100, 7)]);
     const { file } = await (await fetch(`${s.base}/api/demos/${demo.id}/videos?tick=125000&seconds=12`, { method: 'POST', body: webm })).json();
     const stamp = /^\d{10}-\d{5}-([0-9a-z]+)/.exec(file)[1];
-    const page = await fetch(`${s.base}/v/${demo.id.slice(0, 16)}/${stamp}`, { headers: { 'X-Forwarded-Proto': 'https' } });
+    const page = await fetch(`${s.base}/v-${demo.id.slice(0, 16)}-${stamp}`, { headers: { 'X-Forwarded-Proto': 'https' } });
     const site = `https://${new URL(s.base).host}`.replace(/[.]/g, '\\.');
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.match(html, new RegExp(`<meta property="og:video" content="${site}/api/demos/${demo.id}/videos/${file}">`));
-    assert.match(html, new RegExp(`<meta property="og:image" content="${site}/v/${demo.id.slice(0, 16)}/${stamp}.png">`));
+    assert.match(html, new RegExp(`<meta property="og:image" content="${site}/v-${demo.id.slice(0, 16)}-${stamp}.png">`));
     assert.match(html, /og:title" content="Hedgewars · The Specialists · Nature — 2:05 into the game"/);
     assert.match(html, /#g=[0-9a-f]{16}&amp;t=125"/);
     // no screenshot and no analysis yet: no picture, but the page stands
-    assert.equal((await fetch(`${s.base}/v/${demo.id.slice(0, 16)}/${stamp}.png`)).status, 404);
+    assert.equal((await fetch(`${s.base}/v-${demo.id.slice(0, 16)}-${stamp}.png`)).status, 404);
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
     await fetch(`${s.base}/api/demos/${demo.id}/shots?tick=120000`, { method: 'POST', body: png });
-    const pic = await fetch(`${s.base}/v/${demo.id.slice(0, 16)}/${stamp}.png`);
+    const pic = await fetch(`${s.base}/v-${demo.id.slice(0, 16)}-${stamp}.png`);
     assert.deepEqual([pic.status, pic.headers.get('content-type')], [200, 'image/png']);
-    assert.equal((await fetch(`${s.base}/v/${demo.id.slice(0, 16)}/zzzzzzzz`)).status, 404);
-    assert.equal((await fetch(`${s.base}/v/0000000000000000/${stamp}`)).status, 404);
+    assert.equal((await fetch(`${s.base}/v-${demo.id.slice(0, 16)}-zzzzzzzz`)).status, 404);
+    assert.equal((await fetch(`${s.base}/v-0000000000000000-${stamp}`)).status, 404);
+    // a screenshot's own page: the screenshot is the preview picture
+    const shotFile = (await (await fetch(`${s.base}/api/demos/${demo.id}/shots`)).json())[0].file;
+    const shotPage = await (await fetch(`${s.base}/p-${demo.id.slice(0, 16)}-${/^\d{10}-([0-9a-z]+)/.exec(shotFile)[1]}`, { headers: { 'X-Forwarded-Proto': 'https' } })).text();
+    assert.match(shotPage, new RegExp(`<meta property="og:image" content="${site}/api/demos/${demo.id}/shots/${shotFile}">`));
+    assert.match(shotPage, /2:00 into the game/);
   } finally { await s.close(); }
 });

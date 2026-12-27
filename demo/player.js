@@ -640,6 +640,7 @@ function renderShots() {
 }
 
 let shown = null;   // what is open in the lightbox: { game, item }
+let shownFrom = null;   // the address before it was opened, put back when it closes
 function openShot(game, i, isVideo = false) {
   const item = game && (isVideo ? game.videos : game.shots)?.[i];
   if (!item) return;
@@ -649,10 +650,14 @@ function openShot(game, i, isVideo = false) {
   img.hidden = isVideo; video.hidden = !isVideo;
   if (isVideo) { S.paused = true; video.src = url; video.play().catch(() => {}); } else img.src = url;
   $('lightbox-info').textContent = `${game !== S.game ? dateFmt.format(new Date(game.date)) + ' · ' : ''}${fmt(item.tick)}${isVideo ? ` · ${fmt(item.seconds * 1000)} long` : ''}${item.addedAt ? ' · taken ' + dateFmt.format(new Date(item.addedAt)) : ''}`;
-  // a recording's own page: a link to paste into a chat, which previews it (server: sharePage)
-  const share = isVideo ? `${location.origin}/v/${game.id.slice(0, 16)}/${/^\d{10}-\d{5}-([0-9a-z]+)/.exec(item.file)[1]}` : '';
-  $('lightbox-share').hidden = !isVideo; $('lightbox-share').dataset.url = share;
+  // its own page: a link to paste into a chat, which previews it (server: sharePage). The address
+  // bar shows it while it is open, so it can be copied from there too; closing puts the game's back.
+  // (next to demo.html: the page's relative addresses stay as they are)
+  const share = new URL(`${isVideo ? 'v' : 'p'}-${game.id.slice(0, 16)}-${(isVideo ? /^\d{10}-\d{5}-([0-9a-z]+)/ : /^\d{10}-([0-9a-z]+)/).exec(item.file)[1]}`, location.href).href;
+  $('lightbox-share').hidden = false; $('lightbox-share').dataset.url = share;
   $('lightbox-share').textContent = 'Copy link';
+  if (!shownFrom) shownFrom = location.pathname + location.search + location.hash;
+  try { history.replaceState(null, '', share); } catch (e) { /* not allowed here */ }
   const dl = $('lightbox-dl'); dl.href = url; dl.download = isVideo ? shotName(game, item).replace(/\.png$/, '.webm') : shotName(game, item);
   $('lightbox-go').textContent = game === S.game ? 'Go to this moment' : 'Open the game at this moment';
   $('lightbox-del').hidden = !(item.mine || isAdmin());
@@ -660,6 +665,7 @@ function openShot(game, i, isVideo = false) {
 }
 function closeShot() {
   el.lightbox.hidden = true; shown = null;
+  if (shownFrom) { try { history.replaceState(null, '', shownFrom); } catch (e) { /* not allowed here */ } shownFrom = null; }
   $('lightbox-img').removeAttribute('src');
   const video = $('lightbox-video'); video.pause(); video.removeAttribute('src'); video.load();
 }

@@ -18,7 +18,8 @@
 //   GET  /api/demos/:id/videos/:file the WebM (byte ranges supported, for seeking)
 //   Each demo carries `table`: its row of the games table (sheet.mjs), or null.
 //   GET  /api/media                  the screenshots and videos of all games, grouped by game: [{ demo, shots, videos }]
-//   GET  /v/:game16/:stamp           a recording's own page to share (preview tags for chats), …/:stamp.png its picture
+//   GET  /v-:game16-:stamp           a recording's own page to share (preview tags for chats), ….png its picture
+//   GET  /p-:game16-:stamp           a screenshot's own page to share
 //   GET  /api/seasons                the games table as seasons, standings and all-time numbers; null without a table
 //   DELETE /api/demos/:id            the owner only (header X-Admin-Token = ADMIN_TOKEN): removes the game for good
 //   DELETE /api/demos/:id/shots/:file, …/videos/:file   by the browser that made it (X-Media-Key) or the owner
@@ -405,36 +406,30 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
     return json(res, 405, { error: 'method not allowed' });
   }
 
-  // A recording's own page, for sharing: /v/<the game's id, 16 hex>/<the recording's stamp>.
-  // Chats such as Telegram build their preview from its tags (a picture, the title, the video);
-  // opened, it plays the recording and links to the game at that moment. /v/…/<stamp>.png: the picture.
+  // A recording's or screenshot's own page, for sharing: /v-<the game's id, 16 hex>-<the recording's
+  // stamp>, /p-<…>-<the screenshot's stamp>: next to demo.html, so the player can show it in the
+  // address bar while its relative addresses still work. Chats such as Telegram build their preview from its tags
+  // (a picture, the title, the video); opened, it shows the recording or screenshot and links to the
+  // game at that moment. /v-…-<stamp>.png: a recording's picture.
   async function sharePage(req, res, url) {
-    const m = /^\/v\/([0-9a-f]{16})\/([0-9a-z]{6,20})(\.png)?$/.exec(url.pathname);
-    const meta = m && [...demos.values()].find((d) => d.id.startsWith(m[1]));
-    const videos = meta ? await listMedia(path.join(videoDir, meta.id), VIDEO_NAME) : [];
-    const video = videos.find((v) => VIDEO_NAME.exec(v.file).groups.when === m[2]);
+    const m = /^\/([vp])-([0-9a-f]{16})-([0-9a-z]{6,20})(\.png)?$/.exec(url.pathname);
+    const meta = m && [...demos.values()].find((d) => d.id.startsWith(m[2]));
+    if (m && m[1] === 'p' && !m[4]) return sharePicture(req, res, url, meta, m[3]);
+    const videos = meta && m[1] === 'v' ? await listMedia(path.join(videoDir, meta.id), VIDEO_NAME) : [];
+    const video = videos.find((v) => VIDEO_NAME.exec(v.file).groups.when === m[3]);
     if (!video) return json(res, 404, { error: 'no such recording' });
     // the picture: the game's screenshot nearest the recording, else the map's thumbnail
     const shots = await listMedia(path.join(shotDir, meta.id), SHOT_NAME);
     const near = shots.sort((a, b) => Math.abs(a.tick - video.tick) - Math.abs(b.tick - video.tick))[0];
-    if (m[3]) {
+    if (m[4]) {
       if (near) return sendFile(req, res, path.join(shotDir, meta.id, near.file), { type: 'image/png', immutable: true });
       if (!meta.thumb) return json(res, 404, { error: 'no picture' });
       const png = Buffer.from(meta.thumb.slice(meta.thumb.indexOf(',') + 1), 'base64');
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'public, max-age=86400' });
       return res.end(req.method === 'HEAD' ? undefined : png);
     }
-    // the address the link was opened at: the proxy in front says the scheme
-    const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(localhost|127\.|\[::1\])/.test(req.headers.host || '') ? 'http' : 'https');
-    const origin = `${proto}://${req.headers.host}`;
-    const e = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const clock = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-    const stamp = /(\d{4})-(\d{2})-(\d{2})/.exec(meta.name || '');
-    const teams = [...new Set((meta.teams || []).map((t) => t.owner || t.name).filter(Boolean))];
-    const title = `Hedgewars${meta.script ? ` · ${meta.script}` : ''}${meta.theme ? ` · ${meta.theme}` : ''} — ${clock(video.tick)} into the game`;
-    const about = `${video.seconds} s recording${teams.length ? ` · ${teams.join(', ')}` : ''}${stamp ? ` · ${stamp[3]}.${stamp[2]}.${stamp[1]}` : ''}`;
-    const file = `${origin}/api/demos/${meta.id}/videos/${video.file}`, picture = `${origin}/v/${m[1]}/${m[2]}.png`;
-    const game = `${origin}/demo.html#g=${m[1]}&t=${Math.floor(video.tick / 1000)}`;
+    const { origin, e, title, about, game } = shareWords(req, meta, video.tick, `${video.seconds} s recording`);
+    const file = `${origin}/api/demos/${meta.id}/videos/${video.file}`, picture = `${origin}/v-${m[2]}-${m[3]}.png`;
     const page = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(title)}</title>
 <meta property="og:type" content="video.other"><meta property="og:site_name" content="Webgewars"><meta property="og:url" content="${e(origin + url.pathname)}">
@@ -445,6 +440,38 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
 <style>body{margin:0;background:#0d0b24;color:#ddd;font:15px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}video{max-width:100%;max-height:80vh;border-radius:6px;background:#000}a{color:#ffd24a}p{margin:0}</style></head>
 <body><video src="${e(file)}" poster="${e(picture)}" controls autoplay muted playsinline></video>
 <p>${e(title)}</p><p style="opacity:.7">${e(about)}</p><p><a href="${e(game)}">Watch the whole game from here ▶</a> · <a href="${e(file)}" download>Download</a></p></body></html>`;
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(req.method === 'HEAD' ? undefined : page);
+  }
+
+  // the words and addresses a shared page is made of
+  function shareWords(req, meta, tick, what) {
+    // the address the link was opened at: the proxy in front says the scheme
+    const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(localhost|127\.|\[::1\])/.test(req.headers.host || '') ? 'http' : 'https');
+    const origin = `${proto}://${req.headers.host}`;
+    const e = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const clock = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    const stamp = /(\d{4})-(\d{2})-(\d{2})/.exec(meta.name || '');
+    const teams = [...new Set((meta.teams || []).map((t) => t.owner || t.name).filter(Boolean))];
+    const title = `Hedgewars${meta.script ? ` · ${meta.script}` : ''}${meta.theme ? ` · ${meta.theme}` : ''} — ${clock(tick)} into the game`;
+    const about = `${what}${teams.length ? ` · ${teams.join(', ')}` : ''}${stamp ? ` · ${stamp[3]}.${stamp[2]}.${stamp[1]}` : ''}`;
+    const game = `${origin}/demo.html#g=${meta.id.slice(0, 16)}&t=${Math.floor(tick / 1000)}`;
+    return { origin, e, title, about, game };
+  }
+  async function sharePicture(req, res, url, meta, when) {
+    const shots = meta ? await listMedia(path.join(shotDir, meta.id), SHOT_NAME) : [];
+    const shot = shots.find((s) => SHOT_NAME.exec(s.file).groups.when === when);
+    if (!shot) return json(res, 404, { error: 'no such screenshot' });
+    const { origin, e, title, about, game } = shareWords(req, meta, shot.tick, 'Screenshot');
+    const file = `${origin}/api/demos/${meta.id}/shots/${shot.file}`;
+    const page = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${e(title)}</title>
+<meta property="og:type" content="website"><meta property="og:site_name" content="Webgewars"><meta property="og:url" content="${e(origin + url.pathname)}">
+<meta property="og:title" content="${e(title)}"><meta property="og:description" content="${e(about)}">
+<meta property="og:image" content="${e(file)}"><meta name="twitter:card" content="summary_large_image">
+<style>body{margin:0;background:#0d0b24;color:#ddd;font:15px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}img{max-width:100%;max-height:80vh;border-radius:6px}a{color:#ffd24a}p{margin:0}</style></head>
+<body><img src="${e(file)}" alt="${e(title)}">
+<p>${e(title)}</p><p style="opacity:.7">${e(about)}</p><p><a href="${e(game)}">Watch the game from here ▶</a> · <a href="${e(file)}" download>Download</a></p></body></html>`;
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(req.method === 'HEAD' ? undefined : page);
   }
@@ -515,7 +542,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       }).sort((a, b) => b.games - a.games);
       return json(res, 200, { modes });
     }
-    if (url.pathname.startsWith('/v/') && (req.method === 'GET' || req.method === 'HEAD')) return sharePage(req, res, url);
+    if (/^\/[vp]-/.test(url.pathname) && (req.method === 'GET' || req.method === 'HEAD')) return sharePage(req, res, url);
     if (url.pathname === '/healthz') return json(res, 200, { ok: true, demos: demos.size });
     if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method not allowed' });
