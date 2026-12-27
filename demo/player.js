@@ -160,7 +160,11 @@ async function boot(target = 0) {
       canvas,
       locateFile: (p) => 'demo/' + version.engine + p,
       print: logLine, printErr: logLine,
-      onHWEvent: (kind) => { if (kind === 1) S.turnStarted = true; },   // a turn starts: see keyframe()
+      onHWEvent: (kind) => {
+        if (kind !== 1) return;
+        S.turnStarted = true;   // a turn starts: see keyframe()
+        if (S.try && !S.try.over) { S.try.over = true; S.paused = true; tryEnded(); }   // the tried turn is over
+      },
       // keep the engine's own key bindings (pause, quit…) out of the page: the player has its own controls
       preRun: [(m) => { if (m.ENV) m.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = '#hw-no-keyboard'; }],
     });
@@ -316,6 +320,7 @@ function syncAudio() {
 
 function seek(t) {
   if (!S.demo || S.booting) return;
+  if (S.try) endTry(false);   // a jump leaves the try: the game goes on from where it was taken over
   t = Math.max(0, Math.round(t));
   if (S.total) t = Math.min(t, S.total);
   const cur = ticksNow();
@@ -343,6 +348,7 @@ const KEYFRAME_TICKS = 90000;
 // While the game is being watched that is put off to the start of the next turn, where nothing
 // moves yet; a turn that goes on and on does not put it off for ever.
 function keyframe(M) {
+  if (S.try) return;   // what happens in a try is not the game
   const atTurn = S.turnStarted;
   S.turnStarted = false;
   if (!S.kf || M._hwengine_HW_GameState() !== HW_STATE.game) return;
@@ -833,6 +839,7 @@ function stepTurn(dir) {
 
 document.addEventListener('keydown', (e) => {
   if (!el.lightbox.hidden) { if (e.key === 'Escape') closeShot(); return; }
+  if (S.try && tryKey(e, true)) return;
   if (!$('seasons').hidden) { if (e.key === 'Escape') showSeasons(false); return; }
   if (!S.demo || e.target.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
   // a slider or checkbox that was just used keeps the focus: give the keys back to the player
@@ -852,6 +859,66 @@ document.addEventListener('keydown', (e) => {
   }
   e.preventDefault();
 });
+
+// ---------------------------------------------------------------- trying a turn oneself
+// The viewer takes over the current turn and plays the rest of it (1.0.0 games only). The game is
+// saved first (a keyframe), the engine makes the turn's team local (HW_TakeOver) and runs on the
+// commands the keys give (HW_Command). When the turn ends the game stops; the saved copy is put back,
+// to try again or to watch the turn as it was played. Nothing of the try is left in the game.
+const TRY_KEYS = {
+  ArrowLeft: ['+left', '-left'], ArrowRight: ['+right', '-right'], ArrowUp: ['+up', '-up'], ArrowDown: ['+down', '-down'],
+  ' ': ['+attack', '-attack'], Shift: ['+precise', '-precise'],
+  Enter: ['ljump'], Backspace: ['hjump'], Tab: ['switch'],
+  1: ['timer 1'], 2: ['timer 2'], 3: ['timer 3'], 4: ['timer 4'], 5: ['timer 5'],
+};
+for (let i = 1; i <= 10; i++) TRY_KEYS['F' + i] = ['slot ' + (i - 1)];   // F1–F10: the weapon slots, as in the game
+function canTry() {
+  return S.M && S.protocol === 59 && !S.try && !S.over && S.seekTarget == null && !S.booting
+    && S.M._hwengine_HW_GameState() === HW_STATE.game;
+}
+function takeOver() {
+  if (!canTry()) return false;
+  const M = S.M, tick = M._hwengine_HW_GameTicks();
+  const frame = S.kf.capture(tick);
+  if (!M._hwengine_HW_TakeOver()) return false;
+  S.try = { frame, tick, over: false, held: new Set() };
+  S.paused = false;
+  setStatus('You play this turn. Arrows move and aim, Space fires (hold to charge), Enter / Backspace jump, Tab switches hog, F1–F10 weapons, 1–5 timer. Esc stops.');
+  return true;
+}
+function tryCommand(cmd) {
+  try { return S.M.ccall('hwengine_HW_Command', 'number', ['string'], [cmd]); } catch (e) { console.error(e); return 0; }
+}
+// a key while trying: true when it was the try's
+function tryKey(e, down) {
+  if (e.key === 'Escape') { if (down) endTry(false); e.preventDefault(); return true; }
+  const k = TRY_KEYS[e.key];
+  if (!k || S.try.over) return false;
+  e.preventDefault();
+  if (down) { if (e.repeat || S.try.held.has(e.key)) return true; S.try.held.add(e.key); tryCommand(k[0]); }
+  else if (k[1] && S.try.held.delete(e.key)) tryCommand(k[1]);
+  return true;
+}
+document.addEventListener('keyup', (e) => { if (S.try) tryKey(e, false); });
+function tryEnded() {
+  setStatus('Your turn is over. ↺ Try again, or ▶ watch it as it was played.');
+}
+// back to the moment the turn was taken over; again: take it over once more
+function endTry(again) {
+  const t = S.try;
+  if (!t) return;
+  S.try = null;
+  try {
+    S.kf.restore(t.frame);
+    S.M._hwengine_HW_Restored();
+    applyView(S.M);
+  } catch (e) { console.error(e); return boot(t.tick); }
+  S.acc = 0; S.over = false;
+  if (again) takeOver(); else { S.paused = true; setStatus(''); }
+}
+self.__try = { takeOver, endTry, tryCommand, canTry, state: () => S.try && { tick: S.try.tick, over: S.try.over },   // for testing
+  ticks: () => S.M._hwengine_HW_GameTicks(), seek: (t) => seek(t), seeking: () => S.seekTarget != null, pause: () => { S.paused = true; },
+  health: () => { const out = []; for (let id = 0; id < 128; id++) { const h = S.M._hwengine_HW_HogHealth(id); if (h >= 0) out.push(id + ':' + h); } return out.join(' '); } };
 
 // ---------------------------------------------------------------- library of stored games
 

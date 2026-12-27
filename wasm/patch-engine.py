@@ -258,7 +258,7 @@ begin"""),
 patch('hwengine.pas', [
     ('function HW_LandPreview: pointer; cdecl; export;\n\nprocedure preInitEverything();',
      'function HW_LandPreview: pointer; cdecl; export;\nfunction HW_Pan(dx, dy: LongInt): LongInt; cdecl; export;\n'
-     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\nfunction HW_Camera(follow, announce: LongInt): LongInt; cdecl; export;\nfunction HW_ChatHistory(show: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
+     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\nfunction HW_Camera(follow, announce: LongInt): LongInt; cdecl; export;\nfunction HW_ChatHistory(show: LongInt): LongInt; cdecl; export;\nfunction HW_TakeOver: LongInt; cdecl; export;\nfunction HW_Command(cmd: PChar): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
     ('var n: LongInt;\nbegin\n    fastScrolling:= true;\n',
      'var n: LongInt;\nbegin\n    fastScrolling:= true;\n'
      '    // no sounds for the skipped part, and cut whatever is still playing\n'
@@ -338,8 +338,37 @@ begin
     HW_ChatHistory:= 0
 end;
 
+// The viewer plays the rest of the current turn: its team becomes local, as one's own team is in a
+// network game, so the turn runs on the viewer's commands (HW_Command), and the demo is no longer
+// read (TryTurn, uIO). The page saves the game first and puts that copy back when the try is over,
+// which also clears TryTurn. Returns 1 if there is a turn to take over.
+function HW_TakeOver: LongInt; cdecl; export;
+begin
+    HW_TakeOver:= 0;
+    if (CurrentTeam = nil) or (CurrentHedgehog = nil) or (CurrentHedgehog^.Gear = nil) then exit;
+    TryTurn:= true;
+    CurrentTeam^.ExtDriven:= false;
+    HW_TakeOver:= 1
+end;
+
+// a command of the game's own, as a key bound to it would give: '+left', '-left', 'ljump', '+attack', ...
+function HW_Command(cmd: PChar): LongInt; cdecl; export;
+begin
+    HW_Command:= 0;
+    if not TryTurn then exit;
+    ParseCommand(StrPas(cmd), true);
+    HW_Command:= 1
+end;
+
 function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;
 begin"""),
+])
+# A turn taken over by the viewer (HW_TakeOver): the demo's commands are no longer read, and the
+# engine does not wait for them
+patch('uIO.pas', [
+    ('procedure NetGetNextCmd;\nprocedure doPut', 'procedure NetGetNextCmd;\nvar TryTurn: boolean;\nprocedure doPut'),
+    ('procedure NetGetNextCmd;\nvar tmpflag: boolean;\n    s: shortstring;\n    x32, y32: LongInt;\nbegin\n',
+     'procedure NetGetNextCmd;\nvar tmpflag: boolean;\n    s: shortstring;\n    x32, y32: LongInt;\nbegin\nif TryTurn then\n    begin\n    isInLag:= false;\n    exit\n    end;\n'),
 ])
 # T, as in the game: all the chat lines kept, or only the recent ones (what its history command toggles)
 patch('uChat.pas', [
