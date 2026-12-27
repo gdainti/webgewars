@@ -93,6 +93,8 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       try { meta.seed = parseDemo(new Uint8Array(await fsp.readFile(file(meta.id, 'hwd')))).seed || null; } catch { meta.seed = null; }
       changed = true;
     }
+    // version 6 changed only games of older releases: a 1.0.0 game's analysis of version 5 is as good
+    if (meta.analyzed && meta.analysisVersion === 5 && meta.protocol === DEFAULT_PROTOCOL) { meta.analysisVersion = 6; changed = true; }
     if (changed) await saveMeta(meta);
   }
   // The same game recorded by another player is another file (another id): it is found by its seed

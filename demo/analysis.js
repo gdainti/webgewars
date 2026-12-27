@@ -14,7 +14,9 @@ const WATER_ROSE = 4;
 // 3: …and whether it was the rising water of Sudden Death
 // 4: analysis runs with the full-size land picture (games with ice in them went wrong or stopped)
 // 5: a weapon use the game refused (a girder that does not fit) is no longer counted as a use
-export const ANALYSIS_VERSION = 5;
+// 6: weapons of older releases told by 1.0.0's numbers (demo/versions.js weaponTo100); a 1.0.0
+//    game's analysis is the same as in 5 (the server takes it as 6 without doing it again)
+export const ANALYSIS_VERSION = 6;
 
 // The engine reports a use when the hedgehog attacks, and only then finds that a girder does not
 // fit or a teleport lands in the ground: it says so with event 11. What an analysis keeps is
