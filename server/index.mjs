@@ -413,6 +413,41 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   // address bar while its relative addresses still work. Chats such as Telegram build their preview from its tags
   // (a picture, the title, the video); opened, it shows the recording or screenshot and links to the
   // game at that moment. /v-…-<stamp>.png: a recording's picture.
+  // A game's own page, for sharing and for the games table's "demo" column: /g-<the game's id, 16 hex>.
+  // Chats build their preview from its tags (the map's thumbnail, what was played, who played);
+  // opened, it goes on to the game in the player. /g-<…>.png: the map's thumbnail.
+  async function gamePage(req, res, url) {
+    const m = /^\/g-([0-9a-f]{16})(\.png)?$/.exec(url.pathname);
+    const meta = m && [...demos.values()].find((d) => d.id.startsWith(m[1]));
+    if (!meta) return json(res, 404, { error: 'no such game' });
+    if (m[2]) {
+      if (!meta.thumb) return json(res, 404, { error: 'no picture' });
+      const png = Buffer.from(meta.thumb.slice(meta.thumb.indexOf(',') + 1), 'base64');
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'public, max-age=86400' });
+      return res.end(req.method === 'HEAD' ? undefined : png);
+    }
+    const { origin, e } = shareWords(req, meta, 0, '');
+    const row = matchDemos(await table.get(), demos.values()).get(meta.id);
+    const stamp = /(\d{4})-(\d{2})-(\d{2})/.exec(meta.name || '');
+    const teams = [...new Set((meta.teams || []).map((t) => t.owner || t.name).filter(Boolean))];
+    const won = meta.summary && meta.summary.winners && meta.summary.winners.length === 1 && meta.teams[meta.summary.winners[0]];
+    const minutes = meta.summary && meta.summary.duration ? Math.round(meta.summary.duration / 60000) : null;
+    const title = `Hedgewars${meta.script ? ` · ${meta.script}` : ''}${meta.theme ? ` · ${meta.theme}` : ''}${stamp ? ` — ${stamp[3]}.${stamp[2]}.${stamp[1]}` : ''}`;
+    const about = [row && row.season ? `Season ${row.season}, game ${row.numberInSeason}` : '', teams.join(', '),
+      won ? `won by ${won.owner || won.name}` : '', minutes ? `${minutes} min` : ''].filter(Boolean).join(' · ');
+    const game = `${origin}/demo.html#g=${meta.id.slice(0, 16)}`;
+    const page = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${e(title)}</title>
+<meta property="og:type" content="website"><meta property="og:site_name" content="Webgewars"><meta property="og:url" content="${e(origin + url.pathname)}">
+<meta property="og:title" content="${e(title)}"><meta property="og:description" content="${e(about)}">
+${meta.thumb ? `<meta property="og:image" content="${e(`${origin}/g-${m[1]}.png`)}">` : ''}<meta name="twitter:card" content="summary">
+<style>body{margin:0;background:#0d0b24;color:#ddd;font:15px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}a{color:#ffd24a}p{margin:0}</style></head>
+<body><p>${e(title)}</p><p style="opacity:.7">${e(about)}</p><p><a href="${e(game)}">Watch the game ▶</a></p>
+<script>location.replace(${JSON.stringify(game).replace(/</g, '\\u003c')})</script></body></html>`;
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(req.method === 'HEAD' ? undefined : page);
+  }
+
   async function sharePage(req, res, url) {
     const m = /^\/([vp])-([0-9a-f]{16})-([0-9a-z]{6,20})(\.png)?$/.exec(url.pathname);
     const meta = m && [...demos.values()].find((d) => d.id.startsWith(m[2]));
@@ -544,6 +579,7 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       }).sort((a, b) => b.games - a.games);
       return json(res, 200, { modes });
     }
+    if (/^\/g-/.test(url.pathname) && (req.method === 'GET' || req.method === 'HEAD')) return gamePage(req, res, url);
     if (/^\/[vp]-/.test(url.pathname) && (req.method === 'GET' || req.method === 'HEAD')) return sharePage(req, res, url);
     if (url.pathname === '/healthz') return json(res, 200, { ok: true, demos: demos.size });
     if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);

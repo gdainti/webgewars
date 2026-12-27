@@ -2,7 +2,9 @@
 // comments. A stored demo is matched to its row, and the row's facts are shown with the game.
 //
 // Layout of the sheet, as exported to CSV:
-//   header:   date, map, <one column per player>, comment, info, specialists, duration, screens, …
+//   header:   date, map, <one column per player>, comment, info, specialists, duration, demo, …
+//             ("demo" was called "screens": links to the game in the player, /g-<id> or #g=<id>,
+//             screenshot links and notes)
 //   "Season N" rows start a season; their player columns hold the season's totals, and "comment"
 //             names the season's winner once it is over
 //   game rows start with a date (dd.mm.yyyy); "map" is the theme, a 1 marks the winner's column
@@ -72,7 +74,7 @@ export function parseTable(csv) {
       theme: (r[iMap] || '').trim().toLowerCase(),
       winner: wins.filter(Boolean).length === 1 ? players[wins.indexOf(true)] : null,
       comment: cell(r, 'comment'), info: cell(r, 'info'), survivors: cell(r, 'specialists'),
-      duration: cell(r, 'duration'), screens: cell(r, 'screens'),
+      duration: cell(r, 'duration'), screens: cell(r, 'demo') || cell(r, 'screens'),
       season: season ? season.number : null, numberInSeason: 0, standings: null,
     };
     if (season) {
@@ -97,6 +99,14 @@ export function parseTable(csv) {
     s.planned = Math.max(rows, s.games.length);
   });
   return games.length ? { players, seasons, games } : null;
+}
+
+// a link to a game in the player: …/g-<16 hex> (its own page) or …demo.html#g=<12+ hex>
+const GAME_LINK = /https?:\/\/[^\s"<>]*?(?:\/g-([0-9a-f]{16})(?![0-9a-z.])|[#&]g=([0-9a-f]{12,64}))[^\s"<>]*/g;
+const LINK = /https?:\/\/[^\s"<>]+/g;
+/** the game ids (or their first digits) a cell links to */
+export function linkedGames(text) {
+  return [...String(text || '').matchAll(GAME_LINK)].map((m) => m[1] || m[2]);
 }
 
 const stampOf = (demo) => {
@@ -130,6 +140,9 @@ function nearDays(demo) {
  */
 export function matchDemo(table, demo) {
   if (!table || !demo) return null;
+  // a link to the game, put in the table by hand or by the bot, says it outright
+  const linked = table.games.filter((g) => linkedGames(g.screens).some((id) => demo.id.startsWith(id)));
+  if (linked.length) return describe(table, linked[0], 'link in the table');
   const stamp = /\d{4}-\d{2}-\d{2}[_ ]\d{2}-\d{2}/.exec(demo.name || '');
   if (stamp) {
     const named = table.games.filter((g) => g.info.includes(stamp[0]));
@@ -141,7 +154,8 @@ export function matchDemo(table, demo) {
   const owner = winners && winners.length === 1 && demo.teams[winners[0]] ? normName(ownerOf(demo.teams[winners[0]])) : null;
   const exact = demoDays(demo);
   for (const day of [...exact, ...nearDays(demo)]) {
-    let fits = table.games.filter((g) => g.day === day && g.theme === theme);
+    // a row that links to another game is that game's
+    let fits = table.games.filter((g) => g.day === day && g.theme === theme && !linkedGames(g.screens).length);
     // the same theme twice in an evening is told apart by the winner
     if (owner) fits = fits.filter((g) => !g.winner || normName(g.winner) === owner);
     if (fits.length) {
@@ -162,8 +176,9 @@ function describe(table, g, matchedBy) {
     seasonWinner: season ? season.winner : null, seasonNote: season ? season.note : '',
     standings: g.standings || [],
     comment: g.comment, info: g.info, survivors: g.survivors, duration: g.duration,
-    links: (g.screens.match(/https?:\/\/[^\s"<>]+/g) || []).slice(0, 10),
-    notes: g.screens.replace(/https?:\/\/[^\s"<>]+/g, '').trim(),
+    // other links (screenshots) are shown as links, the rest of the cell as a note
+    links: (g.screens.replace(GAME_LINK, '').match(LINK) || []).slice(0, 10),
+    notes: g.screens.replace(LINK, '').trim(),
   };
 }
 
@@ -180,6 +195,7 @@ export function matchDemos(table, demos) {
     if (m) claims.set(m.row, [...(claims.get(m.row) || []), { demo, m }]);
   }
   const weight = ({ demo, m }) => [
+    m.matchedBy === 'link in the table' ? 1 : 0,
     m.matchedBy.includes('winner') || m.matchedBy === 'file name' ? 1 : 0,
     demo.summary && demo.summary.finished !== false ? 1 : 0,
     (demo.summary && demo.summary.duration) || 0,

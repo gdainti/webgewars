@@ -11,6 +11,7 @@ header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; backg
 header h1 { font-size: 16px; margin: 0 8px 0 0; }
 header .home { color: var(--dim); text-decoration: none; } header .sep { color: var(--line); }
 #gameinfo { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--dim); font-size: 13px; }
+.copylink { font-size: 12px; padding: 2px 8px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 10px;
   background: rgba(255,255,255,.07); color: var(--text); white-space: nowrap; }
 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }

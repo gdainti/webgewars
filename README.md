@@ -193,6 +193,10 @@ toggling music starts a new one.
 seasons and games (`server/sheet.mjs` describes the layout). The server reads it every 10 minutes;
 when it is missing, unreadable or looks different, the player works without it.
 
+- **A game's link**: after uploading one demo, and in the open game's line, **🔗 copy link** gives
+  `<site>/g-<first 16 digits of its id>`. Its page previews the game in a chat and opens it in the
+  player. Put into the table's `demo` column (formerly `screens`), it ties that row to the game,
+  whatever the date and map say; sfbot shows the column in its stats.
 - **Matching**: each stored demo is matched to its row by game type (The Specialists), theme,
   evening (a game ending after midnight belongs to the evening before; a date one day off is
   accepted) and winner. When a game was restarted, the row goes to the demo that was played out.

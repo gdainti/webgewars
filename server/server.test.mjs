@@ -391,3 +391,18 @@ test("a recording's own page carries the preview tags a chat needs, and its pict
     assert.match(shotPage, /2:00 into the game/);
   } finally { await s.close(); }
 });
+
+test("a game's own page previews it and goes on to the game in the player", async () => {
+  const s = await start();
+  try {
+    const { demo } = await (await fetch(`${s.base}/api/demos?name=2026-11-08_22-10_15000-aabbccddeeff.59.hwd`, { method: 'POST', body: demoBytes('gamepage') })).json();
+    const page = await fetch(`${s.base}/g-${demo.id.slice(0, 16)}`, { headers: { 'X-Forwarded-Proto': 'https' } });
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.match(html, /og:title" content="Hedgewars · The Specialists · Nature — 08\.11\.2026"/);
+    assert.match(html, new RegExp(`location\\.replace\\("https://[^"]+/demo\\.html#g=${demo.id.slice(0, 16)}"\\)`));
+    // no analysis yet: no thumbnail
+    assert.equal((await fetch(`${s.base}/g-${demo.id.slice(0, 16)}.png`)).status, 404);
+    assert.equal((await fetch(`${s.base}/g-0000000000000000`)).status, 404);
+  } finally { await s.close(); }
+});

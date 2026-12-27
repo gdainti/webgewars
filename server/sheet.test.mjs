@@ -212,3 +212,24 @@ test('a season counts the games not played yet', () => {
   assert.deepEqual(v.seasons.map((s) => [s.number, s.over, s.left]).sort((a, b) => a[0] - b[0]), [[1, true, 0], [2, false, 2], [3, false, 3]]);
   assert.equal(matchDemo(t, { name: '2026-01-04_22-00', theme: 'Golf', script: 'The Specialists', teams: [{ owner: 'gdainti' }, { owner: 'NotToday' }], summary: { winners: [0] } }).plannedInSeason, 3);
 });
+
+test('a link to the game in the "demo" column matches it outright, and keeps the row from other demos', () => {
+  const id = 'abcdef0123456789' + '0'.repeat(48), other = '1111222233334444' + '0'.repeat(48);
+  const csv = [
+    'date,map,gdainti,NotToday,Arond,FreeWind,comment,info,specialists,duration,demo,xx',
+    'Season 1,,1,1,0,0,,,,,,',
+    `06.11.2026,golf,,1,,0,,,,,https://webgewars.gdainti.com/g-${id.slice(0, 16)} https://prnt.sc/abc,`,
+    `10.11.2026,stage,1,,,0,,,,,https://webgewars.gdainti.com/demo.html#g=${other.slice(0, 16)}&t=30,`,
+  ].join('\n');
+  const t = parseTable(csv);
+  // the table dates it weeks off and names another map: the link still finds it
+  const m = matchDemo(t, demo('2026-12-01_22-00_1-x.hwd', 'castle', 1, { id }));
+  assert.equal(m.matchedBy, 'link in the table');
+  assert.equal(m.day, '2026-11-06');
+  assert.deepEqual(m.links, ['https://prnt.sc/abc']);
+  // a demo of that evening and map, but not the linked one, does not take the row
+  assert.equal(matchDemo(t, demo('2026-11-10_23-00_1-y.hwd', 'stage', 0, { id: '9'.repeat(64) })), null);
+  assert.equal(matchDemo(t, demo('2026-11-10_23-00_1-y.hwd', 'stage', 0, { id: other })).matchedBy, 'link in the table');
+  // the old name of the column is still read
+  assert.equal(parseTable(csv.replace(',demo,', ',screens,')).games[0].screens.includes('/g-'), true);
+});

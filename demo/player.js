@@ -76,6 +76,15 @@ function hogLabel(id, withTeam = false) {
 // players are shown by their own name; the team's name is the smaller part
 const teamLabel = (t) => `<span class="tname">${dot(t.color)}<span>${esc(t.label)}${t.label !== t.name ? ` <span class="dim">· ${esc(t.name)}</span>` : ''}</span></span>`;
 function setStatus(msg, isError = false) { el.status.textContent = msg || ''; el.status.classList.toggle('err', !!isError); }
+// a game's own address: its page previews in chats and goes on to the game here; it is what goes
+// into the games table's "demo" column (server: gamePage)
+const gameLink = (game) => new URL('g-' + game.id.slice(0, 16), location.href).href;
+const copyLinkButton = (game) => `<button class="copylink" data-copy="${esc(gameLink(game))}" title="Copy the game's link, to share it or to put it into the games table">🔗 copy link</button>`;
+async function copyLink(b) {
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Link copied ✓'; }
+  catch (e) { prompt('The link to this game:', b.dataset.copy); }   // no clipboard here (an address that is not https)
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('button[data-copy]'); if (b) copyLink(b); });
 function overlay(msg) { el.overlay.hidden = !msg; el.overlay.textContent = msg || ''; }
 const ticksNow = () => (S.M ? S.M._hwengine_HW_GameTicks() : 0);
 
@@ -1081,7 +1090,7 @@ async function loadBytes(game) {
 }
 
 async function addFiles(files) {
-  let first = null, bad = 0, known = 0, same = 0, failed = '', short = 0;
+  let first = null, bad = 0, known = 0, same = 0, failed = '', short = 0, added = 0;
   for (const file of files) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -1092,6 +1101,7 @@ async function addFiles(files) {
       if (rejected) { short++; continue; }
       if (duplicate) same++;
       else if (!created) known++;
+      else added++;
       first ??= game;
       renderGames();
     } catch (e) { console.error(e); failed = String(e.message || e); break; }
@@ -1106,6 +1116,11 @@ async function addFiles(files) {
   if (failed) notes.push(`Upload stopped: ${failed}`);
   if (first && (files.length === 1 || !S.game)) await openGame(first);
   if (notes.length) setStatus(notes.join(' '), !!(bad || failed));
+  // one game uploaded: its link, ready for the chat or the games table
+  if (first && files.length === 1 && !bad && !failed) {
+    el.status.classList.remove('err');
+    el.status.innerHTML = `${esc(added ? 'Uploaded.' : notes.join(' '))} ${copyLinkButton(first)} <span class="dim small">${esc(gameLink(first))}</span>`;
+  }
 }
 
 // No game is open any more (the open one was deleted): the player empties and the list of games
@@ -1205,6 +1220,7 @@ function renderGameInfo(fileName) {
   parts.push(`<span class="chip version${p != null && !isSupported(p) ? ' unsupported' : ''}" title="The engine of the Hedgewars release that recorded this game plays it">${p == null ? 'Hedgewars version: finding out…' : esc(releaseName(p))}</span>`);
   parts.push(mapChips(i));
   for (const t of i.teams) parts.push(`<span class="chip" title="${esc(t.name)}">${dot(t.color)}${esc(t.label)}${t.label !== t.name ? ` <span class="dim">· ${esc(t.name)}</span>` : ''}</span>`);
+  if (S.game) parts.push(copyLinkButton(S.game));
   el.gameinfo.innerHTML = parts.join('');
 }
 
