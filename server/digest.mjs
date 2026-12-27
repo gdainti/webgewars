@@ -1,6 +1,7 @@
 // A game's numbers in brief, worked out from its demo and stored analysis with the same code the
 // page uses, and those numbers added up over many games into each player's performance.
 import { parseDemo } from '../demo/hwd.js';
+import { ownerOf } from '../demo/players.js';
 import { buildTurns, computeStats, gameFacts } from '../demo/analysis.js';
 import { normName } from './sheet.mjs';
 
@@ -11,6 +12,8 @@ export function digest(bytes, analysis, owners = null) {
     const info = parseDemo(bytes);
     // owners the demo does not record, filled in by the server (see fillOwners in server/index.mjs)
     if (owners) info.teams.forEach((t, i) => { if (!t.owner && owners[i]) t.owner = owners[i]; });
+    // one person's nicks count as one player (demo/players.js)
+    info.teams.forEach((t) => { t.owner = ownerOf(t); });
     const turns = buildTurns(analysis.events, info);
     const st = computeStats(analysis.events, turns, info, new Map(analysis.health), analysis.totalTicks);
     const f = gameFacts(st, turns, analysis.totalTicks);

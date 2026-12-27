@@ -10,6 +10,8 @@
 //
 // Everything here is optional: no address, an unreachable sheet or an unexpected layout mean
 // "no table", never an error.
+import { normName, ownerOf } from '../demo/players.js';
+export { normName };
 
 const REFRESH_MS = 10 * 60_000;
 const FETCH_TIMEOUT_MS = 6000;
@@ -31,7 +33,6 @@ export function parseCsv(text) {
 }
 
 /** names are compared without case and punctuation: "_gdainti" is the table's "gdainti" */
-export const normName = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -137,7 +138,7 @@ export function matchDemo(table, demo) {
   if (demo.script !== 'The Specialists' || !demo.theme) return null;
   const theme = demo.theme.toLowerCase();
   const winners = demo.summary && Array.isArray(demo.summary.winners) ? demo.summary.winners : null;
-  const owner = winners && winners.length === 1 && demo.teams[winners[0]] ? normName(demo.teams[winners[0]].owner) : null;
+  const owner = winners && winners.length === 1 && demo.teams[winners[0]] ? normName(ownerOf(demo.teams[winners[0]])) : null;
   const exact = demoDays(demo);
   for (const day of [...exact, ...nearDays(demo)]) {
     let fits = table.games.filter((g) => g.day === day && g.theme === theme);

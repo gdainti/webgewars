@@ -1,6 +1,8 @@
 // Parser for Hedgewars demo files (.hwd): a stream of <length byte><payload> records.
 // The first records are the game setup ("e..." engine commands); the rest are timestamped inputs.
 
+import { ownerOf } from './players.js';
+
 const dec = new TextDecoder('utf-8');
 
 export function parseDemo(bytes) {
@@ -50,8 +52,9 @@ export function parseDemo(bytes) {
 // The team's own name is used when the owner is not recorded, or when one player owns several teams.
 export function playerLabels(teams) {
   const count = new Map();
-  for (const t of teams) if (t.owner) count.set(t.owner, (count.get(t.owner) || 0) + 1);
-  return teams.map((t) => (t.owner && count.get(t.owner) === 1 ? t.owner : t.name));
+  const owners = teams.map(ownerOf);   // one person's nicks count as one (demo/players.js)
+  for (const o of owners) if (o) count.set(o, (count.get(o) || 0) + 1);
+  return teams.map((t, i) => (owners[i] && count.get(owners[i]) === 1 ? owners[i] : t.name));
 }
 
 // The Specialists gives every hog a role by its position in the team (script parameter t=…, or t1=… per team)
