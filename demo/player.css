@@ -128,6 +128,8 @@ main.panel-closed .tabs #panel-toggle { order: -1; text-align: center; }
 #overlay[hidden] { display: none; }
 
 #transport { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+#play { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; align-self: stretch; }
+#play .icon { width: 12px; height: 12px; display: block; }
 #recturn, #recreel, #share { white-space: nowrap; font-size: 12px; }
 #rec { white-space: nowrap; font-variant-numeric: tabular-nums; } #rec.on { border-color: #ff5d5d; color: #ff8a8a; }
 #camera { white-space: nowrap; font-size: 12px; } #camera.on { border-color: var(--accent); color: var(--accent); }

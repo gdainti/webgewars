@@ -98,6 +98,9 @@ function teardown() {
 }
 
 const engineLog = [];
+// play and pause drawn, not as characters: fonts put ⏸ and ▶ at different heights
+const PLAY_ICON = '<svg class="icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>';
+const PAUSE_ICON = '<svg class="icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.5h2.5v9H2.5zM7 1.5h2.5v9H7z" fill="currentColor"/></svg>';
 function logLine(s) { engineLog.push(s); if (engineLog.length > 300) engineLog.splice(0, 150); }
 
 // The release a game was recorded with: what the server knows, else the file name; null while the
@@ -369,7 +372,8 @@ function updateUI() {
     target.classList.toggle('flip', at > 0.85);
     target.firstChild.textContent = fmt(S.seekTarget);
   }
-  el.play.textContent = S.paused || S.over ? '▶' : '⏸';
+  const playing = !(S.paused || S.over);
+  if (el.play.dataset.icon !== String(playing)) { el.play.innerHTML = playing ? PAUSE_ICON : PLAY_ICON; el.play.dataset.icon = String(playing); }
   // current turn
   let idx = -1;
   const T = S.turns;
