@@ -169,7 +169,9 @@ async function boot(target = 0) {
       canvas,
       locateFile: (p) => 'demo/' + version.engine + p,
       print: logLine, printErr: logLine,
-      onHWEvent: (kind) => {
+      onHWEvent: (kind, a) => {
+        if (kind === 1 || kind === 9) S.hogNow = a;   // the hog whose turn it is (9: switched to)
+        if (kind === 9 && S.try && !S.try.over) tryWho();
         if (kind !== 1) return;
         S.turnStarted = true;   // a turn starts: see keyframe()
         if (S.try && !S.try.over) { S.try.over = true; S.paused = true; tryEnded(); }   // the tried turn is over
@@ -920,20 +922,29 @@ function canTry() {
     && S.M._hwengine_HW_GameState() === HW_STATE.game;
 }
 function takeOver() {
-  if (!canTry()) return false;
+  if (!canTry()) {
+    if (S.M && !S.try) setStatus(S.protocol !== 59 ? 'Playing a turn yourself works in Hedgewars 1.0.0 games only.'
+      : S.over ? 'The game is over: there is no turn to play.' : 'Not now: wait until the game is playing (not seeking or starting).');
+    return false;
+  }
   const M = S.M, tick = M._hwengine_HW_GameTicks();
   const frame = S.kf.capture(tick);
-  if (!M._hwengine_HW_TakeOver()) return false;
-  S.try = { frame, tick, over: false, held: new Set(), weapons: '' };
+  if (!M._hwengine_HW_TakeOver()) { setStatus('There is no hog to play just now (between turns): try again in a moment.'); return false; }
+  S.try = { frame, tick, over: false, held: new Set(), weapons: '', hog: S.hogNow };
   S.paused = false;
   if (REC.recorder) REC.isTry = true;   // a recording that shows a try is marked as one
-  const turn = [...S.turns].reverse().find((t) => !t.placement && t.tick <= tick);
-  const who = turn && S.info && hogById(S.info, turn.hog);
-  $('trywho').innerHTML = `🎮 <b>You play ${who ? `${esc(who.team.owner || who.team.name)}'s ${esc(who.hog.name)}` : 'this turn'}</b> <span class="dim">— until the turn ends; then it goes back to ${fmt(tick)}</span>`;
+  tryWho();
   $('tryend').hidden = true; $('trybar').hidden = false;
   tryWeapons();
   setStatus('');
   return true;
+}
+// whose hog is played, from the engine's own word (it changes with Tab, and in the placing of hogs)
+function tryWho() {
+  let id = S.hogNow;
+  if (id == null || id < 0) { const turn = [...S.turns].reverse().find((t) => !t.placement && t.tick <= S.try.tick); id = turn ? turn.hog : -1; }
+  const who = S.info && hogById(S.info, id);
+  $('trywho').innerHTML = `🎮 <b>You play ${who ? `${esc(who.team.owner || who.team.name)}'s ${esc(who.hog.name)}` : 'this turn'}</b> <span class="dim">— until the turn ends; then it goes back to ${fmt(S.try.tick)}</span>`;
 }
 // the weapons the hog has, as buttons; the one in hand marked
 function tryWeapons() {
@@ -963,14 +974,16 @@ function tryKey(e, down) {
   if (e.key === 'Escape') { if (down) endTry(false); e.preventDefault(); return true; }
   if (S.try.over) {   // the end panel: Enter tries again; nothing else plays on
     if (down && e.key === 'Enter') endTry(true);
-    if (e.key === 'Enter' || e.key === ' ' || e.key.startsWith('Arrow') || e.key === '[' || e.key === ']') { e.preventDefault(); return true; }
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab' || e.key.startsWith('Arrow') || e.key === '[' || e.key === ']') { e.preventDefault(); return true; }
     return false;
   }
   const k = TRY_KEYS[e.key];
   if (!k) return false;
   e.preventDefault();
+  if (!k[1]) { if (down && !e.repeat) tryCommand(k[0]); return true; }   // one command a press: Tab, jumps, timer, slots
+  // held keys: one command when it goes down, its end when it comes up
   if (down) { if (e.repeat || S.try.held.has(e.key)) return true; S.try.held.add(e.key); tryCommand(k[0]); }
-  else if (k[1] && S.try.held.delete(e.key)) tryCommand(k[1]);
+  else if (S.try.held.delete(e.key)) tryCommand(k[1]);
   return true;
 }
 document.addEventListener('keyup', (e) => { if (S.try) tryKey(e, false); });
@@ -986,6 +999,7 @@ function endTry(again) {
   const t = S.try;
   if (!t) return;
   S.try = null;
+  S.hogNow = t.hog;   // the engine's memory goes back, and with it whose turn it is
   $('trybar').hidden = true; $('tryend').hidden = true;
   if (REC.recorder && REC.isTry && !again) stopRecording();
   try {
