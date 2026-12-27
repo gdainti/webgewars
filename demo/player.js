@@ -1033,6 +1033,10 @@ const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'sho
 // Defaults: newest first, The Specialists only, short games hidden.
 const DEFAULT_SCRIPT = 'The Specialists';
 const F = { order: 'desc', script: DEFAULT_SCRIPT, theme: '', winner: '', season: '', hideShort: localStorage.getItem('hw-short') !== 'show' };
+// the filters are kept in this browser, so a reload shows the list as it was left
+const SAVED_FILTERS = ['order', 'script', 'scriptChosen', 'theme', 'winner', 'season'];
+try { const saved = JSON.parse(localStorage.getItem('hw-filters') || '{}'); for (const k of SAVED_FILTERS) if (k in saved) F[k] = saved[k]; F.restored = true; } catch { /* none kept */ }
+const saveFilters = () => { try { localStorage.setItem('hw-filters', JSON.stringify(Object.fromEntries(SAVED_FILTERS.map((k) => [k, F[k]])))); } catch { /* storage off */ } };
 // A short game: under 5 minutes of play — a false start, or a game that was started again. Before
 // a game is analyzed its length is not known; a file this small cannot hold more than a few turns.
 const SHORT_TICKS = 5 * 60_000, SHORT_BYTES = 10_000;
@@ -1109,17 +1113,24 @@ seasonsBody.addEventListener('click', (e) => {
   openGame(game).then(() => { if (tick != null && S.game === game && S.M) seek(tick); });
 });
 
-el.fOrder.onchange = () => { F.order = el.fOrder.value; renderGames(); };
+el.fOrder.onchange = () => { F.order = el.fOrder.value; saveFilters(); renderGames(); };
 $('f-short').checked = F.hideShort;
 $('f-short').onchange = (e) => { F.hideShort = e.target.checked; localStorage.setItem('hw-short', F.hideShort ? 'hide' : 'show'); renderGames(); };
-el.fScript.onchange = () => { F.script = el.fScript.value; F.scriptChosen = true; renderGames(); };
-el.fTheme.onchange = () => { F.theme = el.fTheme.value; renderGames(); };
-el.fWinner.onchange = () => { F.winner = el.fWinner.value; renderGames(); };
-el.fSeason.onchange = () => { F.season = el.fSeason.value; renderGames(); };
+el.fScript.onchange = () => { F.script = el.fScript.value; F.scriptChosen = true; saveFilters(); renderGames(); };
+el.fTheme.onchange = () => { F.theme = el.fTheme.value; saveFilters(); renderGames(); };
+el.fWinner.onchange = () => { F.winner = el.fWinner.value; saveFilters(); renderGames(); };
+el.fSeason.onchange = () => { F.season = el.fSeason.value; saveFilters(); renderGames(); };
 
 function renderGames() {
   // the default game type applies only while the library has such games
   if (F.script === DEFAULT_SCRIPT && !F.scriptChosen && S.games.length && !S.games.some((g) => scriptOf(g) === DEFAULT_SCRIPT)) F.script = '';
+  // a kept filter that no game in the library fits any more (a winner now counted under another name, say) is let go
+  if (F.restored && S.games.length) {
+    F.restored = false;
+    if (F.script && !S.games.some((g) => scriptOf(g) === F.script)) F.script = '';
+    if (F.theme && !S.games.some((g) => g.theme === F.theme)) F.theme = '';
+    if (F.winner && !S.games.some((g) => winnersOf(g).includes(F.winner))) F.winner = '';
+  }
   renderFilters();
   const short = S.games.filter(isShort).length;
   $('f-short-count').textContent = short ? `(${short})` : '';
