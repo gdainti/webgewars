@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { ENGINES, DEFAULT_PROTOCOL } from '../demo/versions.js';
+import { ENGINES, DEFAULT_PROTOCOL, weaponTo100 } from '../demo/versions.js';
 
 const DEMO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'demo');
 const require = createRequire(import.meta.url);
@@ -29,10 +29,12 @@ process.on('message', async ({ demo, protocol }) => {
     globalThis.self = globalThis;
     await import(path.join(DEMO, 'mount.js'));
     const events = [];
+    // a weapon used (event 2) carries the weapon's number: told in 1.0.0's numbers
+    const weapon = weaponTo100(protocol ?? DEFAULT_PROTOCOL);
     let M;
     M = await createHWEngine({
       print: keep, printErr: keep,
-      onHWEvent: (k, a, b, c, d) => events.push([M._hwengine_HW_GameTicks(), k, a, b, c, d]),
+      onHWEvent: (k, a, b, c, d) => events.push([M._hwengine_HW_GameTicks(), k, a, k === 2 ? weapon(b) : b, c, d]),
     });
     const base = pack('');
     globalThis.hwMountData(M, base.index, base.blob);

@@ -11,7 +11,7 @@ import { createKeyframes } from './keyframes.js';
 import { themeLabel } from './themes.js';
 import { renderSeasons, renderPlayer, renderSeasonRecap, renderRivalry } from './seasons.js';
 import { listGames, deleteGame, dateFromName } from './store.js';
-import { ENGINES, DEFAULT_PROTOCOL, protocolFromName, isSupported, releaseName } from './versions.js';
+import { weaponTo100, ENGINES, DEFAULT_PROTOCOL, protocolFromName, isSupported, releaseName } from './versions.js';
 
 // The size of the engine's picture: 1280x720, or smaller in low quality (see `quality` below).
 let W = 1280, H = 720;
@@ -1290,7 +1290,8 @@ function pump() {
   loadBytes(game).then((bytes) => {
     const copy = bytes.slice().buffer;
     const v = ENGINES[protocolOf(game)];
-    worker.postMessage({ id: game.id, demo: copy, engine: v.engine, overlay: v.overlay && v.overlay + '/hwdata' }, [copy]);
+    const toOurs = weaponTo100(protocolOf(game));
+    worker.postMessage({ id: game.id, demo: copy, engine: v.engine, overlay: v.overlay && v.overlay + '/hwdata', weapons: Array.from({ length: 80 }, (_, n) => toOurs(n)) }, [copy]);
   }, (e) => finishJob({ error: String(e.message || e) }));
 }
 

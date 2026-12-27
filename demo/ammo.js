@@ -11,4 +11,6 @@ export const AMMO = [
   'Resurrector', 'Drill Strike', 'Mudball', 'Time Box', 'Land Spray',
   'Freezer', 'Cleaver', 'Rubber', 'Air Mine', 'Creeper', 'Minigun',
 ];
-export const ammoName = (t) => AMMO[t] || ('Ammo #' + t);
+// weapons of older releases that 1.0.0 dropped (numbers from demo/versions.js OLD_WEAPONS)
+const OLD = { 100: 'Structure', 101: 'Duck' };
+export const ammoName = (t) => AMMO[t] || OLD[t] || ('Ammo #' + t);

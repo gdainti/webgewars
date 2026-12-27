@@ -1,7 +1,8 @@
 // Runs a whole demo headless (no drawing) and reports the analysis events the patched engine raises,
 // the health of every hog at the end, and the shape of the map.
-// Jobs are handled one at a time: { id, demo: ArrayBuffer, engine, overlay } -> { id, progress } ... { id, done | error }
-// engine: the folder of the release's engine (demo/versions.js); overlay: its data pack over the 1.0.0 one, or null.
+// Jobs are handled one at a time: { id, demo: ArrayBuffer, engine, overlay, weapons } -> { id, progress } ... { id, done | error }
+// engine: the folder of the release's engine (demo/versions.js); overlay: its data pack over the 1.0.0 one, or null;
+// weapons: a weapon's number in that release -> its number in 1.0.0's list (event 2 carries one).
 importScripts('mount.js');
 
 // each engine script defines the global createHWEngine: the function is kept per folder
@@ -16,7 +17,7 @@ const pack = (name) => (packs[name] ??= hwLoadData('', name));
 let chain = Promise.resolve();
 onmessage = (e) => { chain = chain.then(() => run(e.data)); };
 
-async function run({ id, demo, engine = 'engine/', overlay = null }) {
+async function run({ id, demo, engine = 'engine/', overlay = null, weapons = null }) {
   const log = [];
   const keep = (s) => { log.push(s); if (log.length > 400) log.splice(0, 200); };
   try {
@@ -27,7 +28,7 @@ async function run({ id, demo, engine = 'engine/', overlay = null }) {
     M = await createHWEngine({
       locateFile: (p) => engine + p,
       print: keep, printErr: keep,
-      onHWEvent: (k, a, b, c, d) => events.push([M._hwengine_HW_GameTicks(), k, a, b, c, d]),
+      onHWEvent: (k, a, b, c, d) => events.push([M._hwengine_HW_GameTicks(), k, a, k === 2 && weapons ? (weapons[b] ?? -1) : b, c, d]),
     });
     hwMountData(M, data.index, data.blob);
     if (extra) hwMountData(M, extra.index, extra.blob);

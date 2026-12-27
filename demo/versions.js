@@ -21,6 +21,28 @@ const RELEASES = {
   45: '0.9.19', 44: '0.9.19 beta', 43: '0.9.18', 42: '0.9.18 beta', 41: '0.9.17', 39: '0.9.16', 38: '0.9.16 beta', 37: '0.9.15',
 };
 
+// Weapons are numbers in the engine's list of them, and the page names them by 1.0.0's list. The
+// lists agree up to the Tardis (53 entries); after it, older releases still had the Structure (and
+// 0.9.24 and 0.9.23 the Duck), which 1.0.0 dropped, so every later weapon has another number there.
+const WEAPONS_AFTER_TARDIS = {
+  59: ['LandGun', 'IceGun', 'Knife', 'Rubber', 'AirMine', 'Creeper', 'Minigun'],
+  55: ['Structure', 'LandGun', 'IceGun', 'Knife', 'Rubber', 'AirMine', 'Duck', 'Minigun'],
+  53: ['Structure', 'LandGun', 'IceGun', 'Knife', 'Rubber', 'AirMine', 'Duck'],
+  51: ['Structure', 'LandGun', 'IceGun', 'Knife', 'Rubber', 'AirMine'],
+};
+const SAME_WEAPONS = 53;
+
+// weapons 1.0.0 no longer has get numbers of their own after its list (demo/ammo.js names them)
+export const OLD_WEAPONS = { Structure: 100, Duck: 101 };
+
+// a weapon's number in a game of this release -> its number in 1.0.0's list (or in OLD_WEAPONS)
+export function weaponTo100(protocol) {
+  const tail = WEAPONS_AFTER_TARDIS[protocol];
+  if (!tail || protocol === DEFAULT_PROTOCOL) return (n) => n;
+  const ours = WEAPONS_AFTER_TARDIS[DEFAULT_PROTOCOL];
+  return (n) => (n < SAME_WEAPONS ? n : (() => { const name = tail[n - SAME_WEAPONS], i = ours.indexOf(name); return i >= 0 ? SAME_WEAPONS + i : OLD_WEAPONS[name] ?? -1; })());
+}
+
 // the protocol in a demo's file name, or null when the name does not carry one
 export function protocolFromName(name) {
   const m = /\.(\d{2})\.hwd$/i.exec(String(name || '').trim());
