@@ -18,10 +18,10 @@ export function parseDemo(bytes) {
     const arg = sp < 0 ? '' : s.slice(sp + 1);
     switch (cmd) {
       case 'addteam': {
-        // <hash> <color> <name>
+        // <hash> <color> <name>; the hash is the same for every team of one player, whatever its name
         const m = /^(\S+) (\S+) (.*)$/.exec(arg);
         const c = Number(m[2]) >>> 0;
-        team = { name: m[3], color: '#' + (c & 0xffffff).toString(16).padStart(6, '0'), owner: '', hogs: [] };
+        team = { name: m[3], color: '#' + (c & 0xffffff).toString(16).padStart(6, '0'), owner: '', player: m[1], hogs: [] };
         info.teams.push(team);
         break;
       }

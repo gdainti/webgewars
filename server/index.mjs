@@ -102,6 +102,37 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
   for (const meta of demos.values()) {
     try { prints.set(meta.id, movePrints(new Uint8Array(await fsp.readFile(file(meta.id, 'hwd'))))); } catch { prints.set(meta.id, []); }
   }
+  // Releases before 1.0.0 record no owner for the recording player's own teams, so in their own files
+  // a player shows by a team's name. Every team of one player has the same id in the demo (the hash
+  // in "addteam"), so the owner is filled in from games where that id's owner is recorded. An id
+  // seen with more than one nick is left alone. The demo file itself is not changed.
+  const playerIds = new Map();   // demo id -> each team's player id
+  for (const meta of demos.values()) {
+    try { playerIds.set(meta.id, parseDemo(new Uint8Array(await fsp.readFile(file(meta.id, 'hwd')))).teams.map((t) => t.player)); } catch { /* unreadable */ }
+  }
+  function fillOwners() {
+    const nicks = new Map();
+    for (const meta of demos.values()) (playerIds.get(meta.id) || []).forEach((p, i) => {
+      const t = meta.teams[i];
+      if (!t || !t.owner || t.ownerFromId) return;
+      if (!nicks.has(p)) nicks.set(p, new Set());
+      nicks.get(p).add(t.owner);
+    });
+    const changed = [];
+    for (const meta of demos.values()) {
+      let ch = false;
+      (playerIds.get(meta.id) || []).forEach((p, i) => {
+        const t = meta.teams[i], n = nicks.get(p);
+        if (!t || (t.owner && !t.ownerFromId)) return;
+        const owner = n && n.size === 1 ? [...n][0] : '';
+        if (owner === t.owner) return;
+        if (owner) { t.owner = owner; t.ownerFromId = true; } else { t.owner = ''; delete t.ownerFromId; }
+        ch = true;
+      });
+      if (ch) { changed.push(meta); digests.delete(meta.id); }
+    }
+    return changed;
+  }
   const findSameGame = (seed, p) => (seed ? [...demos.values()].find((m) => sameGame({ seed, prints: p }, { seed: m.seed, prints: prints.get(m.id) ?? [] })) : undefined);
   // what a client gets: the stored facts plus the game's row of the games table, when there is one
   const publicMeta = async (m) => ({ ...m, pending: wanted(m), table: matchDemos(await table.get(), demos.values()).get(m.id) ?? null });
@@ -165,11 +196,12 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
 
   // a game's digest is worked out once and kept while the server runs; a failed attempt is not retried
   const digests = new Map();
+  for (const m of fillOwners()) await saveMeta(m);
   async function digestOf(meta) {
     if (!meta || !meta.analyzed) return null;
     if (!digests.has(meta.id)) {
       let d = null;
-      try { d = digest(new Uint8Array(await fsp.readFile(file(meta.id, 'hwd'))), JSON.parse(await fsp.readFile(file(meta.id, 'analysis.json'), 'utf8'))); }
+      try { d = digest(new Uint8Array(await fsp.readFile(file(meta.id, 'hwd'))), JSON.parse(await fsp.readFile(file(meta.id, 'analysis.json'), 'utf8')), meta.teams.map((t) => t.owner)); }
       catch (e) { log(`[digest] ${meta.id.slice(0, 12)}: ${e.message}`); }
       digests.set(meta.id, d);
     }
@@ -256,8 +288,11 @@ export async function createApp({ dataDir, notify = async () => {}, addressHeade
       };
       await writeAtomic(file(id, 'hwd'), bytes);
       prints.set(id, movesHere);
-      await saveMeta(meta);
+      playerIds.set(id, info.teams.map((t) => t.player));
       demos.set(id, meta);
+      // this game may name the owner of a player's teams in other games, or be named by them
+      for (const m of fillOwners()) if (m !== meta) await saveMeta(m);
+      await saveMeta(meta);
       workNext().catch((e) => log(`[analysis] ${e.message}`));
       // quiet: the owner's own browser (the admin token in its local storage) asks for no message about its uploads
       if (url.searchParams.get('quiet') !== '1') events.demoAdded(meta, cleanVisitor(url.searchParams.get('visitor')));

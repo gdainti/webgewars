@@ -324,3 +324,23 @@ test('a later game in the same room has the same seed but other moves: it is sto
     assert.equal((await (await fetch(`${s.base}/api/demos`)).json()).length, 2);
   } finally { await s.close(); }
 });
+
+test("a team with no owner recorded gets its player's nick from other games with that player's id", async () => {
+  const s = await start();
+  const rec = (rs) => Buffer.concat(rs.map((r) => Buffer.concat([Buffer.from([Buffer.byteLength(r)]), Buffer.from(r)])));
+  const game = (seed, teams) => rec(['TD', `eseed {${seed}}`, 'etheme Nature', ...teams.flatMap(([id, name, owner]) => [`eaddteam ${id} 16712196 ${name}`, ...(owner ? [`eowner ${owner}`] : []), 'eaddhh 0 100 Hog'])]);
+  const up = (name, bytes) => fetch(`${s.base}/api/demos?name=${name}`, { method: 'POST', body: bytes }).then((r) => r.json());
+  try {
+    // an old release's file: the recording player's own team has no owner
+    const old = await up('old.55.hwd', game('s1', [['aaaa', 'O O O O O', ''], ['bbbb', 'Blues', 'bob'], ['cccc', 'Greens', '']]));
+    assert.equal(old.demo.teams[0].owner, '');
+    // another player's file names him, with another team of his
+    await up('new.59.hwd', game('s2', [['aaaa', 'Reds', 'arond'], ['bbbb', 'Blues', 'bob'], ['cccc', 'X', 'one'], ['dddd', 'Y', 'z']]));
+    await up('more.59.hwd', game('s3', [['cccc', 'X', 'two'], ['bbbb', 'Blues', 'bob']]));
+    const list = await (await fetch(`${s.base}/api/demos`)).json();
+    const teams = list.find((m) => m.id === old.demo.id).teams;
+    assert.equal(teams[0].owner, 'arond');   // filled in from his id
+    assert.equal(teams[1].owner, 'bob');     // recorded: kept
+    assert.equal(teams[2].owner, '');        // that id had two nicks: left alone
+  } finally { await s.close(); }
+});

@@ -4,10 +4,13 @@ import { parseDemo } from '../demo/hwd.js';
 import { buildTurns, computeStats, gameFacts } from '../demo/analysis.js';
 import { normName } from './sheet.mjs';
 
-/** { teams: [{ owner, … }], facts, turns, ticks } for one game, or null if it cannot be worked out */
-export function digest(bytes, analysis) {
+/** { teams: [{ owner, … }], facts, turns, ticks } for one game, or null if it cannot be worked out;
+ * owners: each team's owner as the server knows it, for teams the demo records none for */
+export function digest(bytes, analysis, owners = null) {
   try {
     const info = parseDemo(bytes);
+    // owners the demo does not record, filled in by the server (see fillOwners in server/index.mjs)
+    if (owners) info.teams.forEach((t, i) => { if (!t.owner && owners[i]) t.owner = owners[i]; });
     const turns = buildTurns(analysis.events, info);
     const st = computeStats(analysis.events, turns, info, new Map(analysis.health), analysis.totalTicks);
     const f = gameFacts(st, turns, analysis.totalTicks);

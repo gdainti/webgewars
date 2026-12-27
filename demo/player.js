@@ -949,12 +949,19 @@ function saidPlaying(game) {
   report({ type: 'playing', demo: game.id, ...machine() });
 }
 
+// older releases record no owner for the recording player's own teams: the server fills it in from
+// other games of that player (server/index.mjs fillOwners)
+function withOwners(info, game) {
+  info.teams.forEach((t, i) => { const o = game.teams && game.teams[i] && game.teams[i].owner; if (!t.owner && o) t.owner = o; });
+  return info;
+}
+
 async function openGame(game, { byPage = false } = {}) {
   try {
     S.opening = game;
     const bytes = await loadBytes(game);
     if (S.opening !== game) return;
-    const info = parseDemo(bytes);
+    const info = withOwners(parseDemo(bytes), game);
     el.drop.style.display = 'none';
     setStatus('');
     S.game = game; S.demo = bytes; S.info = info;
@@ -1359,7 +1366,7 @@ async function finishJob(m) {
     } else {
       const { health, totalTicks } = m.analysis, events = dropRefused(m.analysis.events);
       game.analysis = { events, health, totalTicks };
-      const info = parseDemo(game.bytes);
+      const info = withOwners(parseDemo(game.bytes), game);
       const turns = buildTurns(events, info);
       const st = computeStats(events, turns, info, new Map(health), totalTicks);
       // a demo that stops with several teams standing (players left, recording cut) has no winner
