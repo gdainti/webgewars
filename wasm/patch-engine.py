@@ -258,7 +258,7 @@ begin"""),
 patch('hwengine.pas', [
     ('function HW_LandPreview: pointer; cdecl; export;\n\nprocedure preInitEverything();',
      'function HW_LandPreview: pointer; cdecl; export;\nfunction HW_Pan(dx, dy: LongInt): LongInt; cdecl; export;\n'
-     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\nfunction HW_Camera(follow, announce: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
+     'function HW_Zoom(d: LongInt): LongInt; cdecl; export;\nfunction HW_SetVolume(pct: LongInt): LongInt; cdecl; export;\nfunction HW_Restored: LongInt; cdecl; export;\nfunction HW_TeamTags(show: LongInt): LongInt; cdecl; export;\nfunction HW_Camera(follow, announce: LongInt): LongInt; cdecl; export;\nfunction HW_ChatHistory(show: LongInt): LongInt; cdecl; export;\n\nprocedure preInitEverything();'),
     ('var n: LongInt;\nbegin\n    fastScrolling:= true;\n',
      'var n: LongInt;\nbegin\n    fastScrolling:= true;\n'
      '    // no sounds for the skipped part, and cut whatever is still playing\n'
@@ -330,8 +330,23 @@ begin
     HW_Camera:= ord(autoCameraOn)
 end;
 
+// show (show <> 0) or hide the chat's earlier lines, as T does in the game. A setting, not a toggle:
+// the page sets it again after a keyframe restore brings back the engine's memory of another moment.
+function HW_ChatHistory(show: LongInt): LongInt; cdecl; export;
+begin
+    SetChatHistory(show <> 0);
+    HW_ChatHistory:= 0
+end;
+
 function RunEngine(argc: LongInt; argv: PPChar): LongInt; cdecl; export;
 begin"""),
+])
+# T, as in the game: all the chat lines kept, or only the recent ones (what its history command toggles)
+patch('uChat.pas', [
+    ('procedure chChatMessage(var s: shortstring);\nbegin\n    AddChatString(s)\nend;',
+     'procedure chChatMessage(var s: shortstring);\nbegin\n    AddChatString(s)\nend;\n\n'
+     'procedure SetChatHistory(show: boolean);\nbegin\n    showAll:= show\nend;'),
+    ('procedure AddChatString(s: shortstring);\nprocedure DrawChat;', 'procedure AddChatString(s: shortstring);\nprocedure SetChatHistory(show: boolean);\nprocedure DrawChat;'),
 ])
 print('engine patched')
 

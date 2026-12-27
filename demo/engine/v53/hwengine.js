@@ -462,7 +462,7 @@ async function createWasm() {
     wasmExports = instance.exports;
     wasmMemory = wasmExports["Ye"];
     updateMemoryViews();
-    wasmTable = wasmExports["nf"];
+    wasmTable = wasmExports["of"];
     addOnInit(wasmExports["Ze"]);
     removeRunDependency("wasm-instantiate");
     return wasmExports;
@@ -11103,45 +11103,47 @@ var _hwengine_HW_TeamTags = Module["_hwengine_HW_TeamTags"] = a0 => (_hwengine_H
 
 var _hwengine_HW_Camera = Module["_hwengine_HW_Camera"] = (a0, a1) => (_hwengine_HW_Camera = Module["_hwengine_HW_Camera"] = wasmExports["kf"])(a0, a1);
 
-var _main = Module["_main"] = (a0, a1) => (_main = Module["_main"] = wasmExports["lf"])(a0, a1);
+var _hwengine_HW_ChatHistory = Module["_hwengine_HW_ChatHistory"] = a0 => (_hwengine_HW_ChatHistory = Module["_hwengine_HW_ChatHistory"] = wasmExports["lf"])(a0);
 
-var _hw_headless = Module["_hw_headless"] = () => (_hw_headless = Module["_hw_headless"] = wasmExports["mf"])();
+var _main = Module["_main"] = (a0, a1) => (_main = Module["_main"] = wasmExports["mf"])(a0, a1);
 
-var _free = Module["_free"] = a0 => (_free = Module["_free"] = wasmExports["of"])(a0);
+var _hw_headless = Module["_hw_headless"] = () => (_hw_headless = Module["_hw_headless"] = wasmExports["nf"])();
 
-var _malloc = Module["_malloc"] = a0 => (_malloc = Module["_malloc"] = wasmExports["pf"])(a0);
+var _free = Module["_free"] = a0 => (_free = Module["_free"] = wasmExports["pf"])(a0);
 
-var _fileno = a0 => (_fileno = wasmExports["qf"])(a0);
+var _malloc = Module["_malloc"] = a0 => (_malloc = Module["_malloc"] = wasmExports["qf"])(a0);
 
-var _htons = a0 => (_htons = wasmExports["rf"])(a0);
+var _fileno = a0 => (_fileno = wasmExports["rf"])(a0);
 
-var _emscripten_builtin_memalign = (a0, a1) => (_emscripten_builtin_memalign = wasmExports["sf"])(a0, a1);
+var _htons = a0 => (_htons = wasmExports["sf"])(a0);
 
-var _ntohs = a0 => (_ntohs = wasmExports["tf"])(a0);
+var _emscripten_builtin_memalign = (a0, a1) => (_emscripten_builtin_memalign = wasmExports["tf"])(a0, a1);
 
-var _sbrk = Module["_sbrk"] = a0 => (_sbrk = Module["_sbrk"] = wasmExports["uf"])(a0);
+var _ntohs = a0 => (_ntohs = wasmExports["uf"])(a0);
 
-var _setThrew = (a0, a1) => (_setThrew = wasmExports["vf"])(a0, a1);
+var _sbrk = Module["_sbrk"] = a0 => (_sbrk = Module["_sbrk"] = wasmExports["vf"])(a0);
 
-var __emscripten_tempret_set = a0 => (__emscripten_tempret_set = wasmExports["wf"])(a0);
+var _setThrew = (a0, a1) => (_setThrew = wasmExports["wf"])(a0, a1);
 
-var __emscripten_stack_restore = a0 => (__emscripten_stack_restore = wasmExports["xf"])(a0);
+var __emscripten_tempret_set = a0 => (__emscripten_tempret_set = wasmExports["xf"])(a0);
 
-var __emscripten_stack_alloc = a0 => (__emscripten_stack_alloc = wasmExports["yf"])(a0);
+var __emscripten_stack_restore = a0 => (__emscripten_stack_restore = wasmExports["yf"])(a0);
 
-var _emscripten_stack_get_current = () => (_emscripten_stack_get_current = wasmExports["zf"])();
+var __emscripten_stack_alloc = a0 => (__emscripten_stack_alloc = wasmExports["zf"])(a0);
 
-var dynCall_iij = Module["dynCall_iij"] = (a0, a1, a2, a3) => (dynCall_iij = Module["dynCall_iij"] = wasmExports["Af"])(a0, a1, a2, a3);
+var _emscripten_stack_get_current = () => (_emscripten_stack_get_current = wasmExports["Af"])();
 
-var dynCall_ij = Module["dynCall_ij"] = (a0, a1, a2) => (dynCall_ij = Module["dynCall_ij"] = wasmExports["Bf"])(a0, a1, a2);
+var dynCall_iij = Module["dynCall_iij"] = (a0, a1, a2, a3) => (dynCall_iij = Module["dynCall_iij"] = wasmExports["Bf"])(a0, a1, a2, a3);
 
-var dynCall_jiij = Module["dynCall_jiij"] = (a0, a1, a2, a3, a4) => (dynCall_jiij = Module["dynCall_jiij"] = wasmExports["Cf"])(a0, a1, a2, a3, a4);
+var dynCall_ij = Module["dynCall_ij"] = (a0, a1, a2) => (dynCall_ij = Module["dynCall_ij"] = wasmExports["Cf"])(a0, a1, a2);
 
-var dynCall_ji = Module["dynCall_ji"] = (a0, a1) => (dynCall_ji = Module["dynCall_ji"] = wasmExports["Df"])(a0, a1);
+var dynCall_jiij = Module["dynCall_jiij"] = (a0, a1, a2, a3, a4) => (dynCall_jiij = Module["dynCall_jiij"] = wasmExports["Df"])(a0, a1, a2, a3, a4);
 
-var dynCall_jiji = Module["dynCall_jiji"] = (a0, a1, a2, a3, a4) => (dynCall_jiji = Module["dynCall_jiji"] = wasmExports["Ef"])(a0, a1, a2, a3, a4);
+var dynCall_ji = Module["dynCall_ji"] = (a0, a1) => (dynCall_ji = Module["dynCall_ji"] = wasmExports["Ef"])(a0, a1);
 
-var dynCall_iiji = Module["dynCall_iiji"] = (a0, a1, a2, a3, a4) => (dynCall_iiji = Module["dynCall_iiji"] = wasmExports["Ff"])(a0, a1, a2, a3, a4);
+var dynCall_jiji = Module["dynCall_jiji"] = (a0, a1, a2, a3, a4) => (dynCall_jiji = Module["dynCall_jiji"] = wasmExports["Ff"])(a0, a1, a2, a3, a4);
+
+var dynCall_iiji = Module["dynCall_iiji"] = (a0, a1, a2, a3, a4) => (dynCall_iiji = Module["dynCall_iiji"] = wasmExports["Gf"])(a0, a1, a2, a3, a4);
 
 function invoke_vii(index, a1, a2) {
   var sp = stackSave();

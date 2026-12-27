@@ -145,6 +145,9 @@ toggling music starts a new one.
   taken; healing is not reported), with deaths, Sudden Death and the rising water marked: hover to
   read it, click to go there. A Kills table lists every death and opens the game shortly before it.
 
+- The game's chat shows as it happened, at the top left; T, as in the game, shows every line so far
+  (and T again only the recent ones).
+
 ### Screenshots, video and links
 
 - C (or 📷) takes a screenshot; R (or ⏺) records the picture with its sound until R again.
@@ -216,7 +219,8 @@ What `patch-engine.py` changes in the engine:
 
 - the main loop is driven from outside (`HW_Frame`, `HW_Advance`) instead of looping forever;
 - analysis events, and small exports for the page (game time and state, health, camera, pan and
-  zoom, volume, team tags, a preview of the land, `HW_Restored` for keyframes);
+  zoom, volume, team tags, the chat history that T shows, a preview of the land, `HW_Restored` for
+  keyframes);
 - SDL declarations that disagree with the real signatures, and WebGL differences;
 - bots think inline instead of on a thread;
 - missions and campaigns save and read their values through the page (`hw_var_set`, `hw_var_get`
