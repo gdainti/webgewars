@@ -274,9 +274,8 @@ i.key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; marg
 #tryweapons { display: flex; flex-wrap: wrap; gap: 4px; }
 #tryweapons button { padding: 2px 7px; font-size: 12px; } #tryweapons button.on { border-color: var(--accent); color: var(--accent); }
 #tryweapons button:disabled { opacity: .45; }
-#tryend { position: absolute; inset: 0; margin: auto; width: min(440px, 90%); height: fit-content; padding: 16px 18px; text-align: center;
-  background: rgba(8,8,40,.9); border: 1px solid var(--accent); border-radius: 8px; }
-#tryend p { margin: 6px 0; }
+#tryend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding: 7px 10px;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 6px; font-size: 12.5px; }
 #takeover.on { border-color: var(--accent); color: var(--accent); }
 .shot .trytag { position: absolute; left: 6px; top: 6px; background: rgba(8,8,40,.8); border: 1px solid var(--accent); color: var(--accent);
   border-radius: 3px; padding: 0 5px; font-size: 11px; }

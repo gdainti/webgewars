@@ -799,7 +799,6 @@ async function ensurePacks() {
   };
   el.stage.addEventListener('contextmenu', (e) => { if (S.try) e.preventDefault(); });
   el.stage.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('#tryend')) return;   // the try's buttons, not a camera drag
     if (S.try && !S.try.over && e.pointerType === 'mouse') {
       tryMouse(e);
       if (e.button === 2) { e.preventDefault(); tryCommand('ammomenu'); return; }
@@ -865,6 +864,7 @@ new ResizeObserver(fitStage).observe($('left'));
 new ResizeObserver(fitStage).observe($('transport'));
 new ResizeObserver(fitStage).observe($('timeline'));   // the health graph comes in once the game is worked out
 new ResizeObserver(fitStage).observe($('trybar'));     // the bar of a turn being tried
+new ResizeObserver(fitStage).observe($('tryend'));     // and the one when it is over
 addEventListener('resize', fitStage);
 el.seek.addEventListener('input', () => { S.dragging = true; el.time.textContent = `${fmt(+el.seek.value)} / ${fmt(S.total)}`; });
 el.seek.addEventListener('change', () => { S.dragging = false; seek(+el.seek.value); });
