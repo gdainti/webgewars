@@ -348,10 +348,11 @@ test("a team with no owner recorded gets its player's nick from other games with
 test("one person's nicks and team name count as one player (demo/players.js)", async () => {
   const { playerLabels } = await import('../demo/hwd.js');
   const { ownerOf } = await import('../demo/players.js');
-  assert.deepEqual(playerLabels([{ name: 'DOTA team', owner: 'Elder' }, { name: 'O O O O O', owner: '' }, { name: 'X', owner: 'bob' }]),
-    ['NotToday', 'Arond', 'bob']);
+  const game = [{ name: 'DOTA team', owner: 'Elder' }, { name: 'O O O O O', owner: '' }, { name: 'X', owner: 'bob' }];
+  assert.deepEqual(playerLabels(game, true), ['NotToday', 'Arond', 'bob']);   // the winner filter
+  assert.deepEqual(playerLabels(game), ['Elder', 'O O O O O', 'bob']);         // a game shows what it recorded
   // two of one person's nicks in one game: one player with two teams, shown by the teams' names
-  assert.deepEqual(playerLabels([{ name: 'DOTA team', owner: 'Elder' }, { name: 'X', owner: 'not today' }]), ['DOTA team', 'X']);
+  assert.deepEqual(playerLabels([{ name: 'DOTA team', owner: 'Elder' }, { name: 'X', owner: 'not today' }], true), ['DOTA team', 'X']);
   assert.equal(ownerOf({ name: 'Reds', owner: 'NotToday4' }), 'NotToday');
   assert.equal(ownerOf({ name: 'Reds', owner: '' }), '');
   assert.equal(ownerOf({ name: 'Reds', owner: 'FreeWind' }), 'FreeWind');

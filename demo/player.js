@@ -402,7 +402,7 @@ el.speed.onchange = () => { S.speed = +el.speed.value; };
 // display settings that live in the engine's memory: set again after a start and after a keyframe restore
 function applyView(M) {
   // …and its volume: without this a jump back played at the volume of that earlier moment
-  try { M._hwengine_HW_TeamTags(S.teamTags ? 1 : 0); M._hwengine_HW_Camera(S.follow ? 1 : 0, 0); M._hwengine_HW_SetVolume(S.volume); } catch (e) { /* engine gone */ }
+  try { M._hwengine_HW_TeamTags(S.teamTags ? 1 : 0); M._hwengine_HW_Camera(S.follow ? 1 : 0, 0); M._hwengine_HW_SetVolume(S.volume); M._hwengine_HW_ChatHistory?.(S.chatAll ? 1 : 0); } catch (e) { /* engine gone */ }
 }
 // C, as in the game: save the picture. A WebGL canvas can only be read right after it was drawn, so
 // the request is picked up by frame() once the engine has drawn the next frame.
@@ -691,6 +691,11 @@ $('lightbox-go').onclick = () => {
 el.lightbox.addEventListener('click', (e) => { if (e.target === el.lightbox) closeShot(); });
 
 // H, as in the game: the engine's automatic camera on or off
+// T, as in the game: all the chat lines of the game so far, or only the recent ones
+function toggleChat() {
+  S.chatAll = !S.chatAll;
+  try { S.M?._hwengine_HW_ChatHistory?.(S.chatAll ? 1 : 0); } catch (e) { /* engine gone */ }
+}
 function toggleCamera() {
   S.follow = !S.follow;
   try { if (S.M) S.follow = !!S.M._hwengine_HW_Camera(S.follow ? 1 : 0, 1); } catch (e) { /* engine gone */ }
@@ -798,6 +803,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') { if (e.target.type !== 'range' && e.target.type !== 'checkbox') return; e.target.blur(); }
   switch (e.key) {
     case 'h': case 'H': toggleCamera(); break;
+    case 't': case 'T': toggleChat(); break;
     case 'c': case 'C': requestScreenshot(); break;
     case 'f': case 'F': togglePerf(); break;
     case 'r': case 'R': toggleRecording(); break;
@@ -1043,7 +1049,8 @@ const SHORT_TICKS = 5 * 60_000, SHORT_BYTES = 10_000;
 const isShort = (g) => (g.summary ? g.summary.duration < SHORT_TICKS : !g.error && g.size < SHORT_BYTES);
 const seasonOf = (g) => (g.table && g.table.season) || 0;
 const scriptOf = (g) => g.script || 'Normal game';
-const winnersOf = (g) => (g.summary ? g.summary.winners.map((i) => playerLabels(g.teams)[i]).filter(Boolean) : []);
+// one person's nicks as one name (demo/players.js): the filter finds all of that person's wins
+const winnersOf = (g) => (g.summary ? g.summary.winners.map((i) => playerLabels(g.teams, true)[i]).filter(Boolean) : []);
 
 function fillSelect(select, all, values, current) {
   const options = [['', all], ...[...new Set(values)].filter(Boolean).sort((a, b) => a.localeCompare(b)).map((v) => [v, v])];
