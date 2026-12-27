@@ -1330,7 +1330,13 @@ function setStatsFilter(f) {
 // where the stats were scrolled to when a game was opened from them, by address: Back goes there again
 const statsScroll = new Map();
 const statsAddress = () => (seasonsShown.kind === 'all' ? '#stats&' + statsQuery() : `#${seasonsShown.kind}=${encodeURIComponent(seasonsShown.id)}`);
-function showSeasons(show, what, { keepAddress = false } = {}) {
+// push: a step of its own in the browser's history, so Back returns to where the viewer was
+function showSeasons(show, what, { keepAddress = false, push = false, saved = false } = {}) {
+  if (show && push && !saved) {
+    if (!seasonsEl.hidden) statsScroll.set(statsAddress(), seasonsEl.scrollTop);   // Back comes back to here, as it was
+    else if (S.game) noteGameInAddress(S.game);   // the game under the stats keeps its own entry
+  }
+  const from = location.hash;
   seasonsEl.hidden = !show;
   if (!show) {
     if (keepAddress) return;
@@ -1339,14 +1345,17 @@ function showSeasons(show, what, { keepAddress = false } = {}) {
   }
   if (what) seasonsShown = what;
   if (S.M && !S.paused) { S.paused = true; }
-  try { history.replaceState(null, '', statsAddress()); } catch (e) { /* ignore */ }
+  try {
+    if (push && statsAddress() !== from) history.pushState(null, '', statsAddress());
+    else history.replaceState(null, '', statsAddress());
+  } catch (e) { /* ignore */ }
   paintSeasons();
   seasonsEl.scrollTop = statsScroll.get(statsAddress()) || 0;
   statsScroll.delete(statsAddress());
   loadSeasons();   // the table may have changed since the page was opened
   if (seasonsShown.kind === 'all') loadStats();
 }
-seasonsBtn.onclick = () => showSeasons(seasonsEl.hidden, { kind: 'all', id: null });
+seasonsBtn.onclick = () => showSeasons(seasonsEl.hidden, { kind: 'all', id: null }, { push: true });
 $('seasons-close').onclick = () => showSeasons(false);
 seasonsBody.addEventListener('click', (e) => {
   const say = e.target.closest('[data-comment]');
@@ -1367,8 +1376,12 @@ seasonsBody.addEventListener('click', (e) => {
   const nav = e.target.closest('[data-player], [data-season], [data-rivalry], [data-all], [data-mode]');
   if (nav) {
     e.preventDefault();
-    if (nav.dataset.mode != null) { STATS.filter = { ...STATS.filter, mode: nav.dataset.mode }; return showSeasons(true, { kind: 'all', id: null }); }
-    return showSeasons(true, nav.dataset.player ? { kind: 'player', id: nav.dataset.player } : nav.dataset.rivalry ? { kind: 'rivalry', id: nav.dataset.rivalry } : nav.dataset.season ? { kind: 'season', id: nav.dataset.season } : { kind: 'all', id: null });
+    if (nav.dataset.mode != null) {
+      statsScroll.set(statsAddress(), seasonsEl.scrollTop);
+      STATS.filter = { ...STATS.filter, mode: nav.dataset.mode };
+      return showSeasons(true, { kind: 'all', id: null }, { push: true, saved: true });
+    }
+    return showSeasons(true, nav.dataset.player ? { kind: 'player', id: nav.dataset.player } : nav.dataset.rivalry ? { kind: 'rivalry', id: nav.dataset.rivalry } : nav.dataset.season ? { kind: 'season', id: nav.dataset.season } : { kind: 'all', id: null }, { push: true });
   }
   const link = e.target.closest('[data-demo]');
   if (!link) return;
@@ -1495,6 +1508,10 @@ async function followLink() {
 addEventListener('hashchange', () => {
   // Forward again to the game that is still open under the stats: just put the stats away
   if (S.game && location.hash.includes(S.game.id.slice(0, 16))) { if (!seasonsEl.hidden) showSeasons(false, null, { keepAddress: true }); return; }
+  // Back out of the stats to where they were opened from
+  const h = new URLSearchParams(location.hash.slice(1));
+  const toStats = location.hash === '#seasons' || ['stats', 'mode', 'player', 'season', 'rivalry'].some((k) => h.has(k));
+  if (!toStats && !seasonsEl.hidden) showSeasons(false, null, { keepAddress: true });
   followLink();
 });
 
